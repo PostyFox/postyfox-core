@@ -242,7 +242,9 @@ services:
     tmpfs:
       - /tmp:size=512M,mode=1777
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8191/health', timeout=3)"]
+      # CMD-SHELL, not exec form: podman-compose splits exec-form arguments on spaces, which broke the
+      # python one-liner (it received only "import").
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8191/health', timeout=3)\""]
       interval: 10s
       timeout: 5s
       retries: 12
