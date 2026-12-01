@@ -35,6 +35,11 @@ public sealed class FfmpegVideoProcessor(ILogger<FfmpegVideoProcessor> logger)
 
             var vs = analysis.PrimaryVideoStream;
             if (vs is null) return source; // no video stream, nothing to do
+            if (vs.Width is not { } width || vs.Height is not { } height)
+            {
+                logger.LogWarning("ffprobe reported no dimensions for {File}; passing media through unchanged", source.FileName);
+                return source;
+            }
 
             var duration = analysis.Duration.TotalSeconds;
 
@@ -42,13 +47,13 @@ public sealed class FfmpegVideoProcessor(ILogger<FfmpegVideoProcessor> logger)
             var isGif = (source.ContentType ?? string.Empty).Contains("gif", StringComparison.OrdinalIgnoreCase);
             if (isGif && duration <= 0.1) return source;
 
-            var probe = new VideoProbeResult(vs.Width, vs.Height, duration, source.Data.LongLength);
+            var probe = new VideoProbeResult(width, height, duration, source.Data.LongLength);
             var decision = VideoFit.Decide(probe, v, source.ContentType);
 
             if (decision.Action == VideoAction.Fail)
                 throw new InvalidOperationException(decision.Reason ?? "video does not meet this platform's limits");
             if (decision.Action == VideoAction.Passthrough)
-                return source with { Width = vs.Width, Height = vs.Height, DurationSeconds = duration };
+                return source with { Width = width, Height = height, DurationSeconds = duration };
 
             var ext = ExtensionFor(decision.TargetMime);
             var output = Path.Combine(dir.FullName, "out" + ext);
@@ -66,7 +71,7 @@ public sealed class FfmpegVideoProcessor(ILogger<FfmpegVideoProcessor> logger)
             var needsResize = decision.TargetWidth != probe.Width || decision.TargetHeight != probe.Height;
             var webm = decision.TargetMime.Contains("webm", StringComparison.OrdinalIgnoreCase);
 
-            var ok = await FFMpegArguments
+            var result = await FFMpegArguments
                 .FromFileInput(input)
                 .OutputToFile(output, overwrite: true, o =>
                 {
@@ -78,8 +83,9 @@ public sealed class FfmpegVideoProcessor(ILogger<FfmpegVideoProcessor> logger)
                 .CancellableThrough(ct)
                 .ProcessAsynchronously();
 
-            if (!ok)
-                throw new InvalidOperationException($"ffmpeg failed to transcode '{source.FileName}'");
+            if (!result.Success)
+                throw new InvalidOperationException(
+                    $"ffmpeg failed to transcode '{source.FileName}' (exit {result.ExitCode}): {string.Join(" | ", result.StandardError.TakeLast(3))}");
 
             var bytes = await File.ReadAllBytesAsync(output, ct);
             if (v.MaxBytes is { } budget && bytes.LongLength > budget)

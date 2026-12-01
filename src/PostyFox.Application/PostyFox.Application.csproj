@@ -5,9 +5,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="aneillans.adapters-secrets.Core" Version="1.2.31" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.0-rc.3.26522.148" />
-    <PackageReference Include="OpenTelemetry.Api" Version="1.20.1" />
+    <PackageReference Include="aneillans.adapters-secrets.Core" Version="1.2.32" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.0" />
+    <PackageReference Include="OpenTelemetry.Api" Version="1.21.0" />
   </ItemGroup>
 
   <ItemGroup>
