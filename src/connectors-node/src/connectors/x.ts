@@ -1,5 +1,8 @@
 import { Rettiwt } from "rettiwt-api";
 import { describeError } from "./errors.js";
+import { CLEARANCE_COOKIE, challengeSolverFromEnv, type ChallengeSolver, type Clearance } from "../scraping/challenge-solver.js";
+import { isCloudflareChallenge } from "../scraping/cloudflare.js";
+import type { FetchLike } from "../scraping/http.js";
 import { mediaStoreFromEnv, type MediaStore } from "../media-store.js";
 import { normalizeMedia } from "../media/normalize.js";
 import { limitsFromSpec, X_SPEC } from "../media/specs.js";
@@ -14,6 +17,7 @@ import type {
 } from "../types.js";
 
 const MAX_POST_LENGTH = 280;
+const X_ORIGIN = "https://x.com";
 // The cookies rettiwt-api builds its "API key" from; everything else in the header is dropped.
 const REQUIRED_COOKIES = ["auth_token", "ct0", "twid"] as const;
 
@@ -36,14 +40,22 @@ export type XClientFactory = (apiKey: string, userAgent?: string) => XClient;
 export interface XConnectorOptions {
   mediaStore?: MediaStore;
   clientFactory?: XClientFactory;
+  /** Defaults to CF_SOLVER_URL; null disables challenge solving. */
+  challengeSolver?: ChallengeSolver | null;
+  /** Used only to check whether x.com is serving a Cloudflare challenge after a 403. */
+  fetch?: FetchLike;
 }
 
 export class XConnector implements Connector {
   private readonly mediaStore: MediaStore;
   private readonly clientFactory: XClientFactory;
+  private readonly solver: ChallengeSolver | undefined;
+  private readonly fetchImpl: FetchLike;
 
   constructor(options: XConnectorOptions = {}) {
     this.mediaStore = options.mediaStore ?? mediaStoreFromEnv();
+    this.solver = options.challengeSolver === null ? undefined : (options.challengeSolver ?? challengeSolverFromEnv());
+    this.fetchImpl = options.fetch ?? fetch;
     this.clientFactory = options.clientFactory ??
       ((apiKey, userAgent) =>
         // Without a paired User-Agent the library's own browser default applies.
@@ -52,7 +64,7 @@ export class XConnector implements Connector {
 
   async isAuthenticated(ctx: ConnectorContext): Promise<IsAuthenticatedResult> {
     try {
-      const user = await this.createClient(ctx).user.details();
+      const user = await this.withClient(ctx, (client) => client.user.details());
       return user
         ? { isAuthenticated: true, detail: `@${user.userName}` }
         : { isAuthenticated: false, detail: "X session is not logged in" };
@@ -63,7 +75,7 @@ export class XConnector implements Connector {
 
   async listTargets(ctx: ConnectorContext): Promise<ListTargetsResult> {
     try {
-      const user = await this.createClient(ctx).user.details();
+      const user = await this.withClient(ctx, (client) => client.user.details());
       if (!user) return { targets: [] };
       return { targets: [{ id: user.userName, name: `X: @${user.userName}` }] };
     } catch {
@@ -88,8 +100,7 @@ export class XConnector implements Connector {
       if (post.media.length > (X_SPEC.maxAttachments ?? 4))
         throw new Error(`X posts accept at most ${X_SPEC.maxAttachments} images`);
 
-      const client = this.createClient(ctx);
-      const media: { id: string }[] = [];
+      const buffers: ArrayBuffer[] = [];
       for (const item of post.media) {
         if (!item.contentType.toLowerCase().startsWith("image/"))
           throw new Error("X integration currently supports image attachments only");
@@ -97,13 +108,14 @@ export class XConnector implements Connector {
         const normalized = await normalizeMedia(raw, item.contentType, X_SPEC, item.framing);
         const bytes = normalized.bytes;
         // rettiwt-api takes an ArrayBuffer, not a Buffer view, which may sit inside a larger pool.
-        const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-        media.push({ id: await client.tweet.upload(buffer) });
+        buffers.push(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
       }
 
-      const id = await client.tweet.post({
-        text: post.body,
-        ...(media.length > 0 ? { media } : {}),
+      // A challenge retry re-uploads: X discards unattached media on its own.
+      const id = await this.withClient(ctx, async (client) => {
+        const media: { id: string }[] = [];
+        for (const buffer of buffers) media.push({ id: await client.tweet.upload(buffer) });
+        return client.tweet.post({ text: post.body, ...(media.length > 0 ? { media } : {}) });
       });
       if (!id) throw new Error("X did not return a post id");
       return { success: true, externalId: id, externalUrl: `https://x.com/i/status/${id}` };
@@ -112,7 +124,59 @@ export class XConnector implements Connector {
     }
   }
 
-  private createClient(ctx: ConnectorContext): XClient {
+  /**
+   * Runs `use` with a client, adding a solver clearance when one is held. rettiwt-api's errors keep
+   * only the status, so on a 403 x.com itself is checked for a Cloudflare challenge; if it is one,
+   * the challenge is solved and `use` runs once more with the new clearance and the solver's UA.
+   */
+  private async withClient<T>(ctx: ConnectorContext, use: (client: XClient) => Promise<T>): Promise<T> {
+    const secret = this.parseSecret(ctx);
+    const build = (clearance?: Clearance) =>
+      this.clientFactory(
+        apiKeyFromCookies(secret.CookieHeader, clearance?.value),
+        clearance?.userAgent ?? secret.UserAgent,
+      );
+    if (!this.solver) return use(build());
+
+    const held = this.solver.cached(X_ORIGIN);
+    try {
+      return await use(build(held));
+    } catch (error) {
+      if ((error as { status?: unknown })?.status !== 403) throw error;
+      if (!(await this.isChallenged(held?.userAgent ?? secret.UserAgent, held))) throw error;
+      if (held) this.solver.invalidate(X_ORIGIN, held);
+      const clearance = await this.solver.solve(X_ORIGIN);
+      try {
+        return await use(build(clearance));
+      } catch (retryError) {
+        if ((retryError as { status?: unknown })?.status === 403) await this.solver.reset(X_ORIGIN);
+        throw retryError;
+      }
+    }
+  }
+
+  private async isChallenged(userAgent: string | undefined, clearance: Clearance | undefined): Promise<boolean> {
+    const headers = new Headers();
+    if (userAgent) headers.set("user-agent", userAgent);
+    if (clearance) headers.set("cookie", `${CLEARANCE_COOKIE}=${clearance.value}`);
+    try {
+      const response = await this.fetchImpl(`${X_ORIGIN}/`, {
+        headers,
+        redirect: "manual",
+        signal: AbortSignal.timeout(15_000),
+      });
+      return isCloudflareChallenge({
+        status: response.status,
+        url: response.url,
+        body: await response.text(),
+        headers: response.headers,
+      });
+    } catch {
+      return false;
+    }
+  }
+
+  private parseSecret(ctx: ConnectorContext): { CookieHeader: string; UserAgent?: string } {
     if (!ctx.secretJson) throw new Error("missing X session cookies");
     let secret: XSecret;
     try {
@@ -121,7 +185,7 @@ export class XConnector implements Connector {
       throw new Error("invalid X session cookies");
     }
     if (!secret.CookieHeader) throw new Error("missing X session cookies");
-    return this.clientFactory(apiKeyFromCookies(secret.CookieHeader), secret.UserAgent?.trim() || undefined);
+    return { CookieHeader: secret.CookieHeader, UserAgent: secret.UserAgent?.trim() || undefined };
   }
 }
 
@@ -129,7 +193,7 @@ export class XConnector implements Connector {
  * rettiwt-api authenticates with a base64 "API key" of `name=value;` pairs (the trailing `;` is
  * required, it parses the user id out of `twid` with it).
  */
-export function apiKeyFromCookies(cookieHeader: string): string {
+export function apiKeyFromCookies(cookieHeader: string, clearance?: string): string {
   const cookies = new Map<string, string>();
   for (const pair of cookieHeader.split(";")) {
     const at = pair.indexOf("=");
@@ -140,5 +204,7 @@ export function apiKeyFromCookies(cookieHeader: string): string {
     if (!value) throw new Error(`missing X session cookie '${name}'`);
     return `${name}=${value};`;
   });
+  // Only from the solver: a paired cf_clearance was solved from the user's browser IP.
+  if (clearance) parts.push(`${CLEARANCE_COOKIE}=${clearance};`);
   return Buffer.from(parts.join("")).toString("base64");
 }

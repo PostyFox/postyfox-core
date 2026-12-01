@@ -177,7 +177,9 @@ PostyFox session; a five-minute one-use token is the fallback). Site knowledge l
 each connector's `CookiePairingSpec`: which cookies, which login page. Only the declared cookie names
 are read or stored, in the secret store. An admin setting decides per platform whether delivery
 replays the pairing browser's User-Agent (needed where Cloudflare binds clearance to it). Connectors
-never attempt automated login or challenge solving; an expired session means re-pairing.
+never attempt automated login; an expired session means re-pairing.
+
+**Status.** Accepted; the ban on challenge solving is superseded by ADR-019 based upon the connected sites Terms of Service reviews.
 
 **Trade-off.** No credentials are stored and a new site needs no extension release, but sessions
 expire and must be re-paired, and the connectors depend on undocumented site forms and internal APIs
@@ -314,3 +316,40 @@ Prepper holds OpenSearch credentials and owns the index templates and service-ma
 **Trade-off.** One more central component that must be up for telemetry to land, but app stacks hold
 no OpenSearch secrets, and volume is cut before it crosses the network.
 
+---
+
+## ADR-019: Cloudflare challenges solved alongside each connector replica
+
+**Context.** ADR-010 assumed the `cf_clearance` paired from the user's browser would carry delivery
+through Cloudflare. It cannot: Cloudflare honours a clearance only from the IP that solved it, and the
+user's browser never shares the server's egress. FurAffinity challenges every non-browser client,
+even from a residential IP, so offline delivery failed on every request. FurAffinity and Toyhouse
+have approved PostyFox's automated access and asked that the challenge be solved; Artconomy and X
+were added at the operator's decision. A test from the
+cluster showed a clearance solved by headless Chromium is accepted from plain Node `fetch` and curl
+when it is replayed from the same IP with the solver's User-Agent, and rejected from any other IP.
+The cluster has no single egress (each node has its own), and pinning one would add a single point of
+failure.
+
+**Decision.** A FlareSolverr instance always shares the connector's egress: a native sidecar in every
+connectors-node pod (Helm), or one `cf-solver` service per compose host. connectors-node reaches it
+through `CF_SOLVER_URL`. Solving is opt-in per connector: FurAffinity, Toyhouse and Artconomy pass a
+solver to their cookie sessions, and X adds the clearance to rettiwt-api's API key. Their sessions drop the paired `cf_clearance`, use a cached solver clearance and User-Agent with the
+user's paired login cookies, and on a challenge solve once more (one solve per origin at a time) and
+replay the request. A challenge after that is reported as a rejected clearance, not as stale cookies.
+Each origin is solved in a named FlareSolverr session, so one browser per site holds its clearance:
+session-less requests launch a Chromium that FlareSolverr 3.5.2 never reaps (~600MB per solve), and
+`sessions.destroy` leaks the same way while the page keeps running. Sessions are therefore never
+destroyed; after each solve the session is parked on the origin's script-free `/cdn-cgi/trace`, which
+keeps the clearance and drops an idle browser from ~170% CPU to near zero.
+The clearance cache is process-local, because a clearance is tied to the process's egress.
+rettiwt-api's errors keep only the HTTP status, so X checks x.com for a challenge after a 403 before
+solving, and a retried delivery re-uploads its media.
+
+**Trade-off.** Delivery works with the user's browser offline and survives scaling and rescheduling
+with no pinned egress, at the cost of Chromium in every connectors-node pod (~300MB per solved site with media loading
+disabled, ~950MB for FurAffinity and Toyhouse, plus a RAM-backed /tmp) and a
+15–95s solve when the solver's browser has no valid clearance. The User-Agent sent with the user's login cookies
+becomes the solver's rather than the pairing browser's. Ko-fi keeps the ADR-010 behaviour: its
+Cloudflare rules reject Node's TLS fingerprint even with a valid clearance (curl passes with none),
+so a solver cannot help it.

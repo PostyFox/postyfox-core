@@ -214,11 +214,39 @@ services:
       OTEL_LOGS_EXPORTER: "otlp"
       # Skip cloud (GCP/AWS/Azure) resource detectors: avoids metadata-lookup timeouts at startup.
       OTEL_NODE_RESOURCE_DETECTORS: "env,host,os,serviceinstance,process"
+      # Cloudflare challenge solver (FurAffinity, Toyhouse, Artconomy, X). Set empty to disable.
+      CF_SOLVER_URL: "${CF_SOLVER_URL-http://cf-solver:8191}"
+    depends_on:
+      cf-solver: { condition: service_healthy }
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://localhost:8090/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
       interval: 5s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
+
+  # Solves Cloudflare challenges for connectors-node's FurAffinity, Toyhouse, Artconomy and X connectors (ADR-019).
+  # Cloudflare honours a clearance only from the IP that solved it; on one host every container
+  # shares the host's egress, so a single solver serves all connectors-node replicas. Internal
+  # network only: never publish its port, it fetches any URL it is given.
+  cf-solver:
+    image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
+    environment:
+      LOG_LEVEL: "info"
+      # Skip images/CSS/fonts: challenges still solve, and each browser uses about half the memory.
+      DISABLE_MEDIA: "true"
+    # Chromium core dumps can fill the host disk (FlareSolverr/FlareSolverr#1820).
+    ulimits:
+      core: 0
+    # Chromium profiles in RAM rather than written through to host storage (FlareSolverr README).
+    tmpfs:
+      - /tmp:size=512M,mode=1777
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8191/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
     restart: unless-stopped
 
   core-api:

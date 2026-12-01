@@ -340,8 +340,12 @@ why it is opt-in per target.
   the live site.
 - Run a single connectors-node replica while FurAffinity is enabled; its required per-account
   posting interval is coordinated in-process.
-- Automated login and Cloudflare challenge solving are intentionally not attempted. When a
-  challenge or expired login is detected, refresh the imported browser cookies.
+- Cloudflare challenges are solved by the `CF_SOLVER_URL` FlareSolverr (FurAffinity sanctions this;
+  see ADR-019). The paired `cf_clearance` is ignored when a solver is configured: the solver's
+  clearance and User-Agent are sent with the paired login cookies, a challenge triggers one fresh
+  solve and a replay, and a challenge after that reports the clearance as rejected (usually the
+  solver not sharing connectors-node's egress IP). Without `CF_SOLVER_URL`, a challenge means
+  refreshing the imported browser cookies. Automated login is not attempted.
 
 ### Toyhouse
 
@@ -357,8 +361,9 @@ why it is opt-in per target.
 - Image delivery currently accepts exactly one JPEG, PNG, or GIF up to 4MB, requires an explicit post
   `rating`, and follows Toyhou.se's upload form (based on
   [PostyBirb](https://github.com/mvdicarlo/postybirb)'s driver for the same site).
-- Automated login and Cloudflare challenge solving are intentionally not attempted, same as
-  FurAffinity: when a challenge or expired login is detected, refresh the imported browser cookies.
+- Cloudflare challenges are solved the same way as FurAffinity's (Toyhouse sanctions this; see
+  ADR-019), so with `CF_SOLVER_URL` set the solver's User-Agent replaces the paired one. Automated
+  login is not attempted: an expired login means re-pairing.
 
 ### X
 
@@ -376,6 +381,10 @@ why it is opt-in per target.
   alt text are not supported: `rettiwt-api`'s upload is unchunked and has no alt-text field.
   `externalUrl` is `https://x.com/i/status/<id>`.
 - Not exercised against the live site: X changes its internal API and anti-automation checks often.
+- With `CF_SOLVER_URL` set, a 403 from X triggers a check of `https://x.com/` for a Cloudflare
+  challenge; if it is one, the solver's clearance is added to the API key, the solver's User-Agent
+  replaces the paired one, and the call is retried once (ADR-019). x.com did not challenge the
+  cluster when this was added, so that path is covered by unit tests only.
 
 ### Ko-fi
 
@@ -390,12 +399,15 @@ why it is opt-in per target.
   [PostyBirb](https://github.com/mvdicarlo/postybirb)'s Ko-fi module and are not yet verified against
   the live site. Ko-fi's Terms restrict automated interaction, so use is at the account holder's risk.
 - No delete or repost support, and no Cloudflare challenge solving (refresh the imported cookies).
+  The solver cannot help here: Ko-fi's Cloudflare rules reject Node's TLS fingerprint even with a
+  valid clearance (ADR-019).
 
 ### Artconomy
 
 - `secretJson` → `{ "CookieHeader": "sessionid=…; csrftoken=…", "UserAgent": "…" }`. Both cookies are
   required: Django's session authentication rejects any write without the `csrftoken` value echoed in
-  an `X-CSRFToken` header. `cf_clearance` is paired when present.
+  an `X-CSRFToken` header. `cf_clearance` is paired when present, but with `CF_SOLVER_URL` set the
+  solver's clearance and User-Agent replace it, as for FurAffinity (ADR-019).
 - Optional `configJson` fields (per-submission options): `CreditAsArtist` (`"false"` puts the piece in
   the user's collection instead of crediting them), `Private` and `DisableComments` (`"true"`).
 - Artconomy's frontend is a client of its own Django REST API, so the connector calls the same JSON

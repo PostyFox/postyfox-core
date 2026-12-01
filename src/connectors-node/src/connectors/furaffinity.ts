@@ -6,6 +6,7 @@ import { mediaStoreFromEnv, type MediaStore } from "../media-store.js";
 import { normalizeMedia } from "../media/normalize.js";
 import { FURAFFINITY_SPEC, limitsFromSpec } from "../media/specs.js";
 import { fetchMedia, withVideoAsGif, type VideoAsGifConfig } from "../media/video-as-gif.js";
+import { challengeSolverFromEnv } from "../scraping/challenge-solver.js";
 import { throwIfCloudflareChallenge } from "../scraping/cloudflare.js";
 import {
   CookieScraperSession,
@@ -75,7 +76,8 @@ export class FurAffinityConnector implements Connector {
     this.mediaStore = options.mediaStore ?? mediaStoreFromEnv();
     this.sessionFactory =
       options.sessionFactory ??
-      ((cookieHeader, userAgent) => CookieScraperSession.create(BASE_URL, cookieHeader, { userAgent }));
+      ((cookieHeader, userAgent) =>
+        CookieScraperSession.create(BASE_URL, cookieHeader, { userAgent, challengeSolver: challengeSolverFromEnv() }));
     this.minimumPostIntervalMs = options.minimumPostIntervalMs ?? MINIMUM_POST_INTERVAL_MS;
     this.sleep = options.sleep ?? ((milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)));
     this.now = options.now ?? Date.now;

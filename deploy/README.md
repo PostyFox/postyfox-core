@@ -372,6 +372,7 @@ When bumping one, update all of these in the same change:
 | nginx (gateway) | ✓ | ✓ | `gateway.image` | postyfox-frontend `Dockerfile` (SPA runtime stage) |
 | Fluent Bit | | ✓ | `gateway.fluentBitImage` | |
 | oauth2-proxy | ✓ | ✓ | `oauth2Proxy.image` | |
+| FlareSolverr (Cloudflare solver) | ✓ (`cf-solver` profile) | ✓ | `services.connectorsNode.cfSolver.image` | |
 | Keycloak, RustFS | ✓ (local only) | | | external in dev/prod |
 
 Deploys never touch the server-side `.env`, so a version set there (e.g. `VAULT_VERSION`) overrides

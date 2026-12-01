@@ -129,6 +129,17 @@ services:
     volumes: ["./otel/config.yaml:/etc/otel/config.yaml:ro"]
     ports: ["4317:4317", "4318:4318"]
 
+  cf-solver:
+    image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
+    profiles: ["cf-solver"]
+    environment:
+      LOG_LEVEL: "info"
+      DISABLE_MEDIA: "true"
+    ulimits:
+      core: 0
+    tmpfs:
+      - /tmp:size=512M,mode=1777
+
   connectors-node:
     build:
       context: ../src/connectors-node
@@ -150,6 +161,9 @@ services:
       OTEL_LOGS_EXPORTER: "otlp"
       # Skip cloud resource detectors: avoids metadata-lookup timeouts at startup.
       OTEL_NODE_RESOURCE_DETECTORS: "env,host,os,serviceinstance,process"
+      # Cloudflare challenge solver, off by default in dev (it runs Chromium). Enable with:
+      #   CF_SOLVER_URL=http://cf-solver:8191 docker compose --profile cf-solver up
+      CF_SOLVER_URL: "${CF_SOLVER_URL:-}"
     # Lets connectors-node reach services published on the docker host (e.g. a testing-platforms/
     # stack's instance URL) instead of resolving `localhost` to itself. Podman already provides
     # `host.containers.internal` for this without any config; this adds the Docker-Engine-on-Linux

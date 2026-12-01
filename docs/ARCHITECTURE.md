@@ -371,6 +371,11 @@ five-minute one-use pairing token (`/cookie-pairing/start` → `/cookie-pairing/
 site metadata at `/cookie-pairing/sites`) remains as a fallback for a browser that cannot present a
 PostyFox session. See [`clients/postyfox-connect`](../clients/postyfox-connect/README.md).
 
+**Cloudflare challenges (ADR-019).** A pairing browser's `cf_clearance` only works from the browser's
+own IP, so FurAffinity, Toyhouse, Artconomy and X get theirs from a FlareSolverr that shares connectors-node's
+egress: a sidecar in each pod under Helm, a `cf-solver` service per compose host. connectors-node
+caches the clearance per origin in-process and solves again when a site challenges.
+
 **Per-submission platform options.** Some platforms take choices that describe the *submission* rather
 than the account: FurAffinity's category, theme, species, gender and gallery folders; Toyhouse's
 character IDs, artist credit and privacy/watermark choices; every Fediverse platform's content
