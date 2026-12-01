@@ -21,6 +21,46 @@ spec:
       {{- with .Values.dnsConfig }}
       dnsConfig: {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- with .Values.services.connectorsNode.cfSolver }}
+      {{- if .enabled }}
+      # Native sidecar: the solver shares the pod's network, so its Cloudflare clearance is solved
+      # from the same egress IP the connector replays it from, on whichever node the pod lands.
+      initContainers:
+        - name: cf-solver
+          image: {{ .image }}
+          restartPolicy: Always
+          # The image's own entrypoint, with core dumps disabled first. Chromium's dumps otherwise go
+          # through the node's core_pattern handler and can fill the node's disk
+          # (FlareSolverr/FlareSolverr#1820). Pods have no ulimit field, so it is set in the shell.
+          command: ["/usr/bin/dumb-init", "--", "/bin/sh", "-c", "ulimit -c 0 && exec /usr/local/bin/python -u /app/flaresolverr.py"]
+          env:
+            # Bind to loopback: a headless browser that fetches any URL must not be reachable from other pods.
+            - { name: HOST, value: "127.0.0.1" }
+            - { name: PORT, value: "8191" }
+            - { name: LOG_LEVEL, value: "info" }
+            # Skip images/CSS/fonts: challenges still solve, and each browser uses about half the memory.
+            - { name: DISABLE_MEDIA, value: "true" }
+          # Chromium profiles live in /tmp: keep them in RAM rather than writing through to node disk.
+          volumeMounts: [{ name: cf-solver-tmp, mountPath: /tmp }]
+          # exec, not httpGet: kubelet's HTTP probes dial the pod IP, which a loopback bind refuses.
+          startupProbe:
+            exec: { command: [python3, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8191/health', timeout=3)"] }
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            exec: { command: [python3, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8191/health', timeout=3)"] }
+            periodSeconds: 30
+            timeoutSeconds: 5
+          resources: {{- toYaml .resources | nindent 12 }}
+      {{- end }}
+      {{- end }}
+      {{- with .Values.services.connectorsNode.cfSolver }}
+      {{- if .enabled }}
+      volumes:
+        - name: cf-solver-tmp
+          emptyDir: { medium: Memory, sizeLimit: {{ .tmpSize }} }
+      {{- end }}
+      {{- end }}
       containers:
         - name: connectors-node
           image: {{ include "postyfox.image" (list . "connectors-node") }}
@@ -42,6 +82,10 @@ spec:
             # Origin Instagram fetches staged media from (core-api's /api/media/staged route).
             - name: PUBLIC_BASE_URL
               valueFrom: { configMapKeyRef: { name: {{ include "postyfox.fullname" . }}-config, key: OAuth__CallbackBaseUrl } }
+            {{- if .Values.services.connectorsNode.cfSolver.enabled }}
+            - { name: CF_SOLVER_URL, value: "http://127.0.0.1:8191" }
+            - { name: CF_SOLVER_TIMEOUT_MS, value: {{ .Values.services.connectorsNode.cfSolver.timeoutMs | quote }} }
+            {{- end }}
           livenessProbe: { httpGet: { path: /health, port: 8090 }, initialDelaySeconds: 5, periodSeconds: 15, timeoutSeconds: 3 }
           resources: {{- toYaml .Values.resources | nindent 12 }}
 ---

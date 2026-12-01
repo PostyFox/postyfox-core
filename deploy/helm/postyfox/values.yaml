@@ -118,6 +118,23 @@ services:
   connectorsNode:
     # Keep at one replica: FurAffinity's per-account flood limiter is currently process-local.
     replicas: 1
+    # Cloudflare challenge solver (FlareSolverr) run as a sidecar in every connectors-node pod.
+    # Cloudflare honours a clearance only from the IP that solved it, so the solver must share the
+    # connector's egress; a sidecar does that per pod with no pinned egress. Used by
+    # FurAffinity, Toyhouse, Artconomy and X (ADR-019). Disable to fall back to the clearance
+    # paired from the user's browser.
+    cfSolver:
+      enabled: true
+      image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
+      timeoutMs: 180000   # FurAffinity solves observed at 15-95s
+      # RAM-backed /tmp for Chromium profiles (~50Mi per session); counts against the memory limit.
+      tmpSize: 512Mi
+      # ~300Mi per Chromium with DISABLE_MEDIA: one per solved site plus FlareSolverr's startup
+      # browser, ~950Mi for FurAffinity and Toyhouse. Headroom covers Artconomy and X challenging too,
+      # plus tmpSize. Idle CPU ~5% (sessions are parked).
+      resources:
+        requests: { cpu: "100m", memory: "1Gi" }
+        limits: { cpu: "2", memory: "2560Mi" }
 
 resources:
   requests: { cpu: "100m", memory: "128Mi" }

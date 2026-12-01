@@ -16,8 +16,12 @@ export function isCloudflareChallenge(response: ScraperResponse): boolean {
 }
 
 export function throwIfCloudflareChallenge(response: ScraperResponse, siteName: string): void {
-  if (isCloudflareChallenge(response))
+  if (!isCloudflareChallenge(response)) return;
+  if (response.challengeSolveFailed)
     throw new Error(
-      `${siteName} requires a Cloudflare challenge; refresh the imported session cookies in a browser`,
+      `${siteName} rejected the solved Cloudflare clearance; check the solver shares this connector's egress IP`,
     );
+  throw new Error(
+    `${siteName} requires a Cloudflare challenge; refresh the imported session cookies in a browser`,
+  );
 }

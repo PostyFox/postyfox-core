@@ -131,6 +131,17 @@ services:
           cpus: '0.5'
           memory: 256M
 
+  # ~300M per Chromium with DISABLE_MEDIA, plus the 512M /tmp tmpfs (see Helm values).
+  cf-solver:
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2560M
+        reservations:
+          cpus: '0.1'
+          memory: 1G
+
   core-api:
     environment:
       <<: *dotnet-env

@@ -215,3 +215,90 @@ test("x returns platform errors instead of throwing", async () => {
   const result = await connectorWith(new FakeClient({ error: new Error("rate limited") })).deliver(context, textPost);
   assert.deepEqual(result, { success: false, error: "rate limited" });
 });
+
+/** A solver stub that hands out numbered clearances. */
+function xSolver(initial?: string) {
+  let held = initial ? { value: initial, userAgent: "SolverChrome/152" } : undefined;
+  const calls = { solves: 0, resets: 0 };
+  return {
+    calls,
+    solver: {
+      cached: () => held,
+      async solve() {
+        calls.solves++;
+        held = { value: `solved-${calls.solves}`, userAgent: "SolverChrome/152" };
+        return held;
+      },
+      invalidate: (_origin: string, rejected: { value: string }) => {
+        if (held === rejected) held = undefined;
+      },
+      async reset() {
+        calls.resets++;
+        held = undefined;
+      },
+    },
+  };
+}
+
+const forbidden = () => Object.assign(new Error("Request failed with status code 403"), { status: 403 });
+const challengePage = async () =>
+  new Response("<title>Just a moment...</title>", { status: 403, headers: { "cf-mitigated": "challenge" } });
+
+test("x solves a Cloudflare challenge after a 403 and retries with the clearance and solver UA", async () => {
+  const { solver, calls } = xSolver();
+  const built: { key: string; ua?: string }[] = [];
+  const connector = new XConnector({
+    mediaStore: { fetch: async () => imageBytes(), ...noopStoreExtras },
+    challengeSolver: solver,
+    fetch: challengePage,
+    clientFactory: (apiKey, userAgent) => {
+      built.push({ key: Buffer.from(apiKey, "base64").toString(), ua: userAgent });
+      return built.length === 1 ? new FakeClient({ error: forbidden() }) : new FakeClient();
+    },
+  });
+
+  const result = await connector.isAuthenticated(context);
+
+  assert.deepEqual(result, { isAuthenticated: true, detail: "@foxartist" });
+  assert.equal(calls.solves, 1);
+  assert.doesNotMatch(built[0].key, /cf_clearance/, "paired clearance is never sent");
+  assert.equal(built[1].key, "auth_token=tok;ct0=csrf;twid=u%3D12345;cf_clearance=solved-1;");
+  assert.equal(built[1].ua, "SolverChrome/152");
+});
+
+test("x leaves an ordinary 403 alone when x.com is not challenging", async () => {
+  const { solver, calls } = xSolver();
+  const connector = new XConnector({
+    mediaStore: { fetch: async () => imageBytes(), ...noopStoreExtras },
+    challengeSolver: solver,
+    fetch: async () => new Response("<html>X</html>", { status: 200 }),
+    clientFactory: () => new FakeClient({ error: forbidden() }),
+  });
+
+  const result = await connector.deliver(context, textPost);
+
+  assert.equal(result.success, false);
+  assert.equal(calls.solves, 0);
+});
+
+test("x sends a held clearance up front and resets the solver when the retry is still refused", async () => {
+  const { solver, calls } = xSolver("held");
+  const keys: string[] = [];
+  const connector = new XConnector({
+    mediaStore: { fetch: async () => imageBytes(), ...noopStoreExtras },
+    challengeSolver: solver,
+    fetch: challengePage,
+    clientFactory: (apiKey) => {
+      keys.push(Buffer.from(apiKey, "base64").toString());
+      return new FakeClient({ error: forbidden() });
+    },
+  });
+
+  const result = await connector.deliver(context, imagePost);
+
+  assert.equal(result.success, false);
+  assert.match(keys[0], /cf_clearance=held;$/);
+  assert.match(keys[1], /cf_clearance=solved-1;$/);
+  assert.equal(calls.solves, 1);
+  assert.equal(calls.resets, 1);
+});
