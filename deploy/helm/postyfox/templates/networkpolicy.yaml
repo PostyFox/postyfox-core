@@ -1,0 +1,21 @@
+{{- if .Values.networkPolicy.enabled }}
+# connectors-node serves plain HTTP and receives connector secrets (cookie headers, OAuth tokens) plus
+# the shared INTERNAL_TOKEN on every call, so only the services that call it may reach it. Egress is
+# left open: connectors post to arbitrary user-supplied Fediverse instances.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "postyfox.fullname" . }}-connectors-node
+  labels: {{- include "postyfox.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: postyfox-connectors-node }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: postyfox-core-api } }
+        - podSelector: { matchLabels: { app.kubernetes.io/name: postyfox-post-api } }
+        - podSelector: { matchLabels: { app.kubernetes.io/name: postyfox-worker } }
+      ports:
+        - { port: 8090, protocol: TCP }
+{{- end }}
