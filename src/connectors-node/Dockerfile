@@ -42,4 +42,9 @@ EXPOSE 8090
 # --import runs our OpenTelemetry bootstrap (instrumentation.mjs) before app code: auto-instrumentation
 # for traces/metrics/logs, exporter/endpoint/service-name from OTEL_* env, and an ignore hook so the
 # GET /health container check produces no span/metric.
-CMD ["node", "--import", "./instrumentation.mjs", "dist/index.js"]
+# --tls-cipher-list limits every outbound TLS connection to forward-secret AEAD suites (TLS 1.3, plus
+# ECDHE with AES-GCM or ChaCha20 on TLS 1.2). Static RSA, CBC, SHA-1 MAC, DHE and DSS are not offered,
+# so a server that only accepts them fails the handshake instead of negotiating down.
+CMD ["node", \
+     "--tls-cipher-list=TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256", \
+     "--import", "./instrumentation.mjs", "dist/index.js"]
