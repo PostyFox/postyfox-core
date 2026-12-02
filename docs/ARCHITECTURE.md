@@ -346,7 +346,7 @@ the connector-ops endpoints never hard-code a platform.
 |----------|---------------|---------------------|
 | Discord | C# in-process | webhook HTTP |
 | Telegram | C# in-process | **MTProto user account** via `WTelegramClient`, behind `ITelegramGateway` |
-| Bluesky | connectors-node | `@atproto/api` |
+| Bluesky | connectors-node | `@atproto/api`, `@atproto/oauth-client-node` (ADR-020) |
 | Tumblr | connectors-node | `tumblr.js` |
 | FurAffinity | connectors-node | Cookie-authenticated HTML form workflow |
 | Toyhouse | connectors-node | Cookie-authenticated HTML form workflow |

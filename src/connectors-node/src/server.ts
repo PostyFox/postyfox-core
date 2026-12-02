@@ -217,6 +217,7 @@ function registerRoutes(app: FastifyInstance, registry: ConnectorRegistry): void
       requestTokenSecret: string;
       verifier: string;
       operationalSecretJson?: string | null;
+      issuer?: string | null;
     };
   }>("/connectors/:platform/oauth/access-token", async (request, reply) => {
     const connector = resolveConnector(registry, request.params.platform);
@@ -226,6 +227,22 @@ function registerRoutes(app: FastifyInstance, registry: ConnectorRegistry): void
       return await connector.oauth.completeAuthorization(request.body);
     } catch (err) {
       request.log.error({ err, platform: request.params.platform }, "oauth access-token failed");
+      return reply.code(502).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // Public OAuth client documents (atproto client metadata, JWKS). Core serves them anonymously.
+  app.post<{
+    Params: { platform: string; document: string };
+    Body: { operationalSecretJson?: string | null };
+  }>("/connectors/:platform/oauth/client-document/:document", async (request, reply) => {
+    const connector = resolveConnector(registry, request.params.platform);
+    if (!connector) return reply.code(404).send({ error: "unknown platform" });
+    if (!connector.oauth?.clientDocument) return reply.code(404).send({ error: "no OAuth client documents" });
+    try {
+      return await connector.oauth.clientDocument(request.params.document, request.body?.operationalSecretJson);
+    } catch (err) {
+      request.log.error({ err, platform: request.params.platform }, "oauth client-document failed");
       return reply.code(502).send({ error: err instanceof Error ? err.message : String(err) });
     }
   });

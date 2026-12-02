@@ -480,3 +480,179 @@ test("bluesky refuses a video mixed with images", async () => {
   assert.equal(result.success, false);
   assert.match(result.error ?? "", /one video or up to four images/);
 });
+
+function recordingAgent() {
+  const posts: Record<string, unknown>[] = [];
+  const writes: { repo: string; writes: { $type: string; collection: string; rkey: string; value: Record<string, unknown> }[] }[] = [];
+  const agent = fakeAgent({
+    async post(record) {
+      posts.push(record as unknown as Record<string, unknown>);
+      return { uri: "at://did:plc:abc/app.bsky.feed.post/xyz123", cid: "cid1" };
+    },
+    com: {
+      atproto: {
+        server: { async getServiceAuth() { return { data: { token: "t" } }; } },
+        repo: {
+          async applyWrites(input) {
+            writes.push(input);
+            const rkey = input.writes[0].rkey;
+            return { data: { results: [{ uri: `at://did:plc:abc/app.bsky.feed.post/${rkey}`, cid: "cid-gated" }] } };
+          },
+        },
+      },
+    },
+  });
+  return { agent, posts, writes };
+}
+
+const ctxWith = (config: Record<string, string>): ConnectorContext => ({
+  ...ctx,
+  configJson: JSON.stringify({ Handle: "alice.bsky.social", ...config }),
+});
+
+test("bluesky deliver tags the post with up to three configured languages", async () => {
+  const { agent, posts } = recordingAgent();
+  const c = new BlueskyConnector(() => agent, fakeMediaStore(Buffer.alloc(0)));
+
+  const result = await c.deliver(ctxWith({ Languages: "en, de ,fr,es" }), post);
+
+  assert.equal(result.success, true);
+  assert.deepEqual(posts[0].langs, ["en", "de", "fr"]);
+});
+
+test("bluesky deliver omits langs when none are configured", async () => {
+  const { agent, posts } = recordingAgent();
+  const c = new BlueskyConnector(() => agent, fakeMediaStore(Buffer.alloc(0)));
+
+  await c.deliver(ctx, post);
+
+  assert.equal("langs" in posts[0] ? posts[0].langs : undefined, undefined);
+});
+
+test("bluesky deliver writes the post and a no-replies threadgate atomically under one rkey", async () => {
+  const { agent, posts, writes } = recordingAgent();
+  const c = new BlueskyConnector(() => agent, fakeMediaStore(Buffer.alloc(0)));
+
+  const result = await c.deliver(ctxWith({ Replies: "nobody" }), post);
+
+  assert.equal(result.success, true, result.error);
+  assert.equal(posts.length, 0, "a gated post goes through applyWrites, not post()");
+  const [call] = writes;
+  assert.equal(call.repo, "did:plc:abc");
+  assert.deepEqual(call.writes.map((w) => w.collection), ["app.bsky.feed.post", "app.bsky.feed.threadgate"]);
+  const rkey = call.writes[0].rkey;
+  assert.ok(call.writes.every((w) => w.rkey === rkey));
+  assert.equal(call.writes[0].value.$type, "app.bsky.feed.post");
+  assert.equal(call.writes[0].value.text, "hello world");
+  assert.equal(call.writes[1].value.post, `at://did:plc:abc/app.bsky.feed.post/${rkey}`);
+  assert.deepEqual(call.writes[1].value.allow, []);
+  assert.equal(JSON.parse(result.externalId!).cid, "cid-gated");
+  assert.match(result.externalUrl!, new RegExp(`/post/${rkey}$`));
+});
+
+test("bluesky deliver maps reply rules and disables quotes with a postgate", async () => {
+  const { agent, writes } = recordingAgent();
+  const c = new BlueskyConnector(() => agent, fakeMediaStore(Buffer.alloc(0)));
+
+  await c.deliver(ctxWith({ Replies: "mentioned,followers", Quotes: "disabled" }), post);
+
+  const [, threadgate, postgate] = writes[0].writes;
+  assert.deepEqual(threadgate.value.allow, [
+    { $type: "app.bsky.feed.threadgate#mentionRule" },
+    { $type: "app.bsky.feed.threadgate#followerRule" },
+  ]);
+  assert.equal(postgate.collection, "app.bsky.feed.postgate");
+  assert.deepEqual(postgate.value.embeddingRules, [{ $type: "app.bsky.feed.postgate#disableRule" }]);
+});
+
+test("bluesky deliver rejects an unknown reply setting", async () => {
+  const { agent } = recordingAgent();
+  const c = new BlueskyConnector(() => agent, fakeMediaStore(Buffer.alloc(0)));
+
+  const result = await c.deliver(ctxWith({ Replies: "friends" }), post);
+
+  assert.equal(result.success, false);
+  assert.match(result.error ?? "", /unknown Bluesky reply setting/);
+});
+
+const oauthSecret = {
+  Did: "did:plc:abc",
+  Session: { dpopJwk: {}, authMethod: "legacy", tokenSet: { sub: "did:plc:abc", expires_at: "2026-12-01T00:00:00Z" } },
+  ExpiresAt: "2026-12-01T00:00:00Z",
+};
+const oauthCtx: ConnectorContext = { ...ctx, secretJson: JSON.stringify(oauthSecret), operationalSecretJson: "{\"privateJwk\":\"k\"}" };
+
+function fakeOAuthSessions(agent: BlueskyAgentLike, refreshed?: string) {
+  const calls: { op: string; operational: string | null | undefined }[] = [];
+  return {
+    calls,
+    sessions: {
+      async open(_secret: unknown, operational: string | null | undefined) {
+        calls.push({ op: "open", operational });
+        return {
+          agent: agent as never,
+          did: "did:plc:abc",
+          pdsUrl: new URL("https://pds.example.com"),
+          updatedSecretJson: () => refreshed,
+        };
+      },
+      async refresh(_secret: unknown, operational: string | null | undefined) {
+        calls.push({ op: "refresh", operational });
+        if (refreshed === "throw") throw new Error("revoked");
+        return refreshed ?? null;
+      },
+    },
+  };
+}
+
+test("bluesky uses the OAuth session instead of logging in, and returns refreshed tokens", async () => {
+  let loggedIn = false;
+  const { agent } = recordingAgent();
+  agent.login = async () => {
+    loggedIn = true;
+    return {};
+  };
+  const oauth = fakeOAuthSessions(agent, "{\"Did\":\"did:plc:abc\",\"rotated\":true}");
+  const c = new BlueskyConnector(() => agent, fakeMediaStore(Buffer.alloc(0)), undefined, 1, oauth.sessions);
+
+  const delivered = await c.deliver(oauthCtx, post);
+  const authed = await c.isAuthenticated(oauthCtx);
+
+  assert.equal(loggedIn, false);
+  assert.equal(delivered.success, true);
+  assert.equal(delivered.secretJson, "{\"Did\":\"did:plc:abc\",\"rotated\":true}");
+  assert.equal(authed.isAuthenticated, true);
+  assert.equal(authed.secretJson, delivered.secretJson);
+  assert.equal(oauth.calls[0].operational, "{\"privateJwk\":\"k\"}");
+});
+
+test("bluesky still returns refreshed tokens when the operation fails", async () => {
+  const { agent } = recordingAgent();
+  agent.deletePost = async () => {
+    throw new Error("gone");
+  };
+  const oauth = fakeOAuthSessions(agent, "{\"rotated\":true}");
+  const c = new BlueskyConnector(() => agent, fakeMediaStore(Buffer.alloc(0)), undefined, 1, oauth.sessions);
+
+  const result = await c.deleteRemote(oauthCtx, JSON.stringify({ uri: "at://x/app.bsky.feed.post/1", cid: "c" }));
+
+  assert.equal(result.success, false);
+  assert.equal(result.secretJson, "{\"rotated\":true}");
+});
+
+test("bluesky refresh renews OAuth sessions only", async () => {
+  const { agent } = recordingAgent();
+  const ok = fakeOAuthSessions(agent, "{\"new\":true}");
+  const revoked = fakeOAuthSessions(agent, "throw");
+
+  assert.deepEqual(
+    await new BlueskyConnector(() => agent, fakeMediaStore(Buffer.alloc(0)), undefined, 1, ok.sessions).refresh(oauthCtx),
+    { secretJson: "{\"new\":true}" },
+  );
+  assert.equal(await new BlueskyConnector(() => agent, fakeMediaStore(Buffer.alloc(0)), undefined, 1, ok.sessions).refresh(ctx), null);
+  assert.equal(
+    await new BlueskyConnector(() => agent, fakeMediaStore(Buffer.alloc(0)), undefined, 1, revoked.sessions).refresh(oauthCtx),
+    null,
+  );
+  assert.equal(ok.calls.filter((c) => c.op === "refresh").length, 1);
+});

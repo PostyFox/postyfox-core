@@ -187,8 +187,21 @@ public interface IOAuthConnector
     /// </summary>
     Task<OAuthStart?> StartAuthorizationAsync(string callbackUrl, string? configJson, CancellationToken ct = default);
 
-    /// <summary>Completes authorisation after the user returns; returns the secret JSON to persist.</summary>
-    Task<string?> CompleteAuthorizationAsync(string requestToken, string requestTokenSecret, string verifier, CancellationToken ct = default);
+    /// <summary>
+    /// Completes authorisation after the user returns; returns the secret JSON to persist.
+    /// <paramref name="issuer"/> is the callback's <c>iss</c> parameter (RFC 9207), which atproto requires.
+    /// </summary>
+    Task<string?> CompleteAuthorizationAsync(string requestToken, string requestTokenSecret, string verifier, string? issuer = null, CancellationToken ct = default);
+}
+
+/// <summary>
+/// A connector whose OAuth flow needs public documents on the web: atproto authorisation servers fetch
+/// the client metadata (the client_id is its URL) and the JWKS that verifies the client's signatures.
+/// </summary>
+public interface IOAuthClientDocuments
+{
+    /// <summary>Returns the document as JSON, or null if the connector has none by that name.</summary>
+    Task<string?> GetOAuthClientDocumentAsync(string document, CancellationToken ct = default);
 }
 
 /// <summary>A destination within a connected account (a Telegram chat, Tumblr blog, etc.).</summary>

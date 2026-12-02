@@ -1,5 +1,12 @@
 import { basename } from "node:path";
 import { AtpAgent } from "@atproto/api";
+import { TID } from "@atproto/common-web";
+import {
+  BlueskyOAuthProvider,
+  defaultBlueskyOAuthSessions,
+  isBlueskyOAuthSecret,
+  type BlueskyOAuthSessions,
+} from "./bluesky-oauth.js";
 import { buildRichText } from "./bluesky-richtext.js";
 import { describeError } from "./errors.js";
 import { mediaStoreFromEnv, type MediaStore } from "../media-store.js";
@@ -29,16 +36,7 @@ export interface BlueskyAgentLike {
     bytes: Uint8Array,
     opts: { encoding: string },
   ): Promise<{ data: { blob: BlueskyBlobRef } }>;
-  post(record: {
-    text: string;
-    facets?: unknown;
-    embed?: unknown;
-    labels?: {
-      $type: "com.atproto.label.defs#selfLabels";
-      values: { val: string }[];
-    };
-    createdAt?: string;
-  }): Promise<{ uri: string; cid: string }>;
+  post(record: BlueskyPostRecord): Promise<{ uri: string; cid: string }>;
   repost(uri: string, cid: string): Promise<{ uri: string; cid: string }>;
   deletePost(postUri: string): Promise<void>;
   /** Set once logged in: the account and its PDS, which a video upload is authorised against. */
@@ -49,8 +47,36 @@ export interface BlueskyAgentLike {
       server: {
         getServiceAuth(params: { aud: string; lxm: string; exp: number }): Promise<{ data: { token: string } }>;
       };
+      repo?: {
+        applyWrites(input: {
+          repo: string;
+          writes: { $type: string; collection: string; rkey: string; value: Record<string, unknown> }[];
+        }): Promise<{ data: { results?: { uri?: string; cid?: string }[] } }>;
+      };
     };
   };
+}
+
+interface BlueskyPostRecord {
+  text: string;
+  facets?: unknown;
+  embed?: unknown;
+  labels?: {
+    $type: "com.atproto.label.defs#selfLabels";
+    values: { val: string }[];
+  };
+  langs?: string[];
+  createdAt?: string;
+}
+
+/** An authenticated agent for one operation, from either an app password or an OAuth session. */
+interface OpenedSession {
+  agent: BlueskyAgentLike;
+  handle: string;
+  did?: string;
+  pdsUrl?: URL;
+  /** Set when an OAuth session refreshed its tokens; core must persist it. */
+  updatedSecretJson(): string | undefined;
 }
 
 /** The video service's processing job, as `uploadVideo` and `getJobStatus` report it. */
@@ -68,13 +94,27 @@ const MAX_IMAGES = 4;
 /** Factory that produces a fresh agent per operation (stateless service). */
 export type BlueskyAgentFactory = () => BlueskyAgentLike;
 
+/** Connector config. Languages, Replies and Quotes are also post options, which override it. */
 interface BlueskyConfig {
   Handle: string;
+  /** Comma-separated BCP-47 tags, at most three (the post lexicon's limit). */
+  Languages?: string;
+  /** Who may reply: "nobody", or a comma list of "mentioned", "following", "followers". Unset: everyone. */
+  Replies?: string;
+  /** "disabled" stops other posts quoting this one. */
+  Quotes?: string;
 }
 
 interface BlueskySecret {
-  AppPassword: string;
+  AppPassword?: string;
 }
+
+const MAX_LANGS = 3;
+const REPLY_RULES: Record<string, string> = {
+  mentioned: "app.bsky.feed.threadgate#mentionRule",
+  following: "app.bsky.feed.threadgate#followingRule",
+  followers: "app.bsky.feed.threadgate#followerRule",
+};
 
 const DEFAULT_SERVICE = "https://bsky.social";
 // Bluesky's recommended video flow (docs.bsky.app, "Uploading video"): the video service processes
@@ -87,35 +127,64 @@ const defaultAgentFactory: BlueskyAgentFactory = () =>
   new AtpAgent({ service: DEFAULT_SERVICE, fetch: fetchWithUserAgent }) as unknown as BlueskyAgentLike;
 
 export class BlueskyConnector implements Connector {
+  readonly oauth = new BlueskyOAuthProvider();
+
   constructor(
     private readonly agentFactory: BlueskyAgentFactory = defaultAgentFactory,
     private readonly mediaStore: MediaStore = mediaStoreFromEnv(),
     private readonly fetchImpl: typeof fetch = fetchWithUserAgent,
     /** Injectable so tests don't wait out real video-processing polls. */
     private readonly videoPollIntervalMs: number = VIDEO_POLL_INTERVAL_MS,
+    private readonly oauthSessions: BlueskyOAuthSessions = defaultBlueskyOAuthSessions,
   ) {}
 
-  private parseCredentials(ctx: ConnectorContext): { handle: string; appPassword: string } {
+  private parseConfig(ctx: ConnectorContext): BlueskyConfig {
     const config = JSON.parse(ctx.configJson) as BlueskyConfig;
-    if (ctx.secretJson === null) {
-      throw new Error("missing Bluesky secret (AppPassword)");
+    if (!config?.Handle) throw new Error("missing Bluesky Handle in config");
+    return config;
+  }
+
+  /** Authenticates with whichever credential the secret holds: an OAuth session or an app password. */
+  private async open(ctx: ConnectorContext): Promise<OpenedSession> {
+    const { Handle: handle } = this.parseConfig(ctx);
+    if (ctx.secretJson === null) throw new Error("Bluesky is not connected: connect it, or set an app password");
+    const secret = JSON.parse(ctx.secretJson) as unknown;
+    if (isBlueskyOAuthSecret(secret)) {
+      const use = await this.oauthSessions.open(secret, ctx.operationalSecretJson);
+      return {
+        agent: use.agent as unknown as BlueskyAgentLike,
+        handle,
+        did: use.did,
+        pdsUrl: use.pdsUrl,
+        updatedSecretJson: () => use.updatedSecretJson(),
+      };
     }
-    const secret = JSON.parse(ctx.secretJson) as BlueskySecret;
-    const handle = config?.Handle;
-    const appPassword = secret?.AppPassword;
-    if (!handle) throw new Error("missing Bluesky Handle in config");
+    const appPassword = (secret as BlueskySecret | null)?.AppPassword;
     if (!appPassword) throw new Error("missing Bluesky AppPassword in secret");
-    return { handle, appPassword };
+    const agent = this.agentFactory();
+    await agent.login({ identifier: handle, password: appPassword });
+    return { agent, handle, did: agent.session?.did, pdsUrl: agent.pdsUrl, updatedSecretJson: () => undefined };
   }
 
   async isAuthenticated(ctx: ConnectorContext): Promise<IsAuthenticatedResult> {
+    let session: OpenedSession | undefined;
     try {
-      const { handle, appPassword } = this.parseCredentials(ctx);
-      const agent = this.agentFactory();
-      await agent.login({ identifier: handle, password: appPassword });
-      return { isAuthenticated: true };
+      session = await this.open(ctx);
+      return withSecret({ isAuthenticated: true }, session);
     } catch (err) {
-      return { isAuthenticated: false, detail: describeError(err) };
+      return withSecret({ isAuthenticated: false, detail: describeError(err) }, session);
+    }
+  }
+
+  /** Renews an OAuth session's tokens ahead of use (core's refresh); app passwords have none. */
+  async refresh(ctx: ConnectorContext): Promise<{ secretJson: string } | null> {
+    const secret = ctx.secretJson ? (JSON.parse(ctx.secretJson) as unknown) : null;
+    if (!isBlueskyOAuthSecret(secret)) return null;
+    try {
+      const secretJson = await this.oauthSessions.refresh(secret, ctx.operationalSecretJson);
+      return secretJson ? { secretJson } : null;
+    } catch {
+      return null;
     }
   }
 
@@ -137,10 +206,11 @@ export class BlueskyConnector implements Connector {
   }
 
   async deliver(ctx: ConnectorContext, post: Post): Promise<DeliverResult> {
+    let session: OpenedSession | undefined;
     try {
-      const { handle, appPassword } = this.parseCredentials(ctx);
-      const agent = this.agentFactory();
-      await agent.login({ identifier: handle, password: appPassword });
+      session = await this.open(ctx);
+      const { agent, handle } = session;
+      const config = this.parseConfig(ctx);
 
       // Bluesky has no separate tags field; core weaves any tags into `post.body` as `#hashtag`s
       // before it reaches here (see TemplateEngine, this connector declares `SupportsTags: false`),
@@ -167,7 +237,7 @@ export class BlueskyConnector implements Connector {
         if (normalized.length > 1) throw new Error("Bluesky posts take one video or up to four images, not both");
         embed = {
           $type: "app.bsky.embed.video",
-          video: await this.uploadVideo(agent, video.bytes, basename(video.item.key) || "video.mp4"),
+          video: await this.uploadVideo(session, video.bytes, basename(video.item.key) || "video.mp4"),
           ...(video.item.alt ? { alt: video.item.alt } : {}),
           ...aspectRatio(video),
           // An animated GIF plays like one: looped and muted.
@@ -182,13 +252,15 @@ export class BlueskyConnector implements Connector {
         embed = { $type: "app.bsky.embed.images", images };
       }
 
-      const result = await agent.post({
+      const record: BlueskyPostRecord = {
         text,
         facets,
         embed,
         labels: this.labelsForRating(post.rating),
+        langs: parseLanguages(config.Languages),
         createdAt: new Date().toISOString(),
-      });
+      };
+      const result = await this.createPost(session, record, config);
 
       const rkey = result.uri.split("/").pop() ?? "";
       const externalUrl = `https://bsky.app/profile/${handle}/post/${rkey}`;
@@ -196,37 +268,75 @@ export class BlueskyConnector implements Connector {
       // `repost(uri, cid)`), which `post()` only ever returns here at creation time — so both are
       // carried in externalId rather than the bare uri. Opaque to everything else that reads it
       // (core stores/passes it back verbatim; externalUrl above is what's ever shown to a user).
-      return { success: true, externalId: encodeRef(result.uri, result.cid), externalUrl };
+      return withSecret({ success: true, externalId: encodeRef(result.uri, result.cid), externalUrl }, session);
     } catch (err) {
-      return { success: false, error: describeError(err) };
+      return withSecret({ success: false, error: describeError(err) }, session);
     }
+  }
+
+  /**
+   * Creates the post. With reply or quote controls, the post and its threadgate/postgate are written
+   * in one applyWrites call, so a post never exists without the gate its author asked for. Both gate
+   * records share the post's rkey, as the lexicons require.
+   */
+  private async createPost(
+    session: OpenedSession,
+    record: BlueskyPostRecord,
+    config: BlueskyConfig,
+  ): Promise<{ uri: string; cid: string }> {
+    const allow = parseReplies(config.Replies);
+    const disableQuotes = config.Quotes === "disabled";
+    if (!allow && !disableQuotes) return session.agent.post(record);
+
+    const repo = session.agent.com.atproto.repo;
+    if (!session.did || !repo) throw new Error("Bluesky did not report the account's DID; cannot gate the post");
+    const rkey = TID.nextStr();
+    const postUri = `at://${session.did}/app.bsky.feed.post/${rkey}`;
+    const create = (collection: string, value: Record<string, unknown>) => ({
+      $type: "com.atproto.repo.applyWrites#create",
+      collection,
+      rkey,
+      value: { $type: collection, ...value },
+    });
+    const writes = [create("app.bsky.feed.post", { ...record })];
+    if (allow) writes.push(create("app.bsky.feed.threadgate", { post: postUri, allow, createdAt: record.createdAt }));
+    if (disableQuotes)
+      writes.push(
+        create("app.bsky.feed.postgate", {
+          post: postUri,
+          embeddingRules: [{ $type: "app.bsky.feed.postgate#disableRule" }],
+          createdAt: record.createdAt,
+        }),
+      );
+    const { data } = await repo.applyWrites({ repo: session.did, writes });
+    const created = data.results?.[0];
+    if (!created?.uri || !created.cid) throw new Error("Bluesky did not return the created post");
+    return { uri: created.uri, cid: created.cid };
   }
 
   /** Reposts a record this connector previously delivered (issue #323). */
   async repost(ctx: ConnectorContext, externalId: string): Promise<DeliverResult> {
+    let session: OpenedSession | undefined;
     try {
-      const { handle, appPassword } = this.parseCredentials(ctx);
-      const agent = this.agentFactory();
-      await agent.login({ identifier: handle, password: appPassword });
       const { uri, cid } = decodeRef(externalId);
-      const result = await agent.repost(uri, cid);
-      return { success: true, externalId: encodeRef(result.uri, result.cid) };
+      session = await this.open(ctx);
+      const result = await session.agent.repost(uri, cid);
+      return withSecret({ success: true, externalId: encodeRef(result.uri, result.cid) }, session);
     } catch (err) {
-      return { success: false, error: describeError(err) };
+      return withSecret({ success: false, error: describeError(err) }, session);
     }
   }
 
   /** Deletes a record this connector previously delivered (issue #323). */
   async deleteRemote(ctx: ConnectorContext, externalId: string): Promise<DeleteResult> {
+    let session: OpenedSession | undefined;
     try {
-      const { handle, appPassword } = this.parseCredentials(ctx);
-      const agent = this.agentFactory();
-      await agent.login({ identifier: handle, password: appPassword });
       const { uri } = decodeRef(externalId);
-      await agent.deletePost(uri);
-      return { success: true };
+      session = await this.open(ctx);
+      await session.agent.deletePost(uri);
+      return withSecret({ success: true }, session);
     } catch (err) {
-      return { success: false, error: describeError(err) };
+      return withSecret({ success: false, error: describeError(err) }, session);
     }
   }
 
@@ -235,9 +345,8 @@ export class BlueskyConnector implements Connector {
    * blob it stored on the account's PDS. A video the service has already processed comes back as
    * a failed job that still carries the earlier blob, so any blob ends the wait.
    */
-  private async uploadVideo(agent: BlueskyAgentLike, bytes: Buffer, name: string): Promise<BlueskyBlobRef> {
-    const did = agent.session?.did;
-    const pds = agent.pdsUrl;
+  private async uploadVideo(session: OpenedSession, bytes: Buffer, name: string): Promise<BlueskyBlobRef> {
+    const { agent, did, pdsUrl: pds } = session;
     if (!did || !pds) throw new Error("Bluesky did not report the account's PDS; cannot upload video");
     const { data } = await agent.com.atproto.server.getServiceAuth({
       aud: `did:web:${pds.hostname}`,
@@ -297,6 +406,34 @@ export class BlueskyConnector implements Connector {
         }
       : undefined;
   }
+}
+
+/** Adds a refreshed OAuth secret to a result, so core persists it. */
+function withSecret<T extends object>(result: T, session: OpenedSession | undefined): T & { secretJson?: string } {
+  const secretJson = session?.updatedSecretJson();
+  return secretJson ? { ...result, secretJson } : result;
+}
+
+/** Splits the comma-separated language tags; the lexicon allows at most three. */
+function parseLanguages(value: string | undefined): string[] | undefined {
+  const langs = (value ?? "")
+    .split(",")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  return langs.length ? langs.slice(0, MAX_LANGS) : undefined;
+}
+
+/** The threadgate's allow rules, [] for "nobody", or undefined when anyone may reply. */
+function parseReplies(value: string | undefined): { $type: string }[] | undefined {
+  const choice = (value ?? "").trim().toLowerCase();
+  if (!choice || choice === "everyone") return undefined;
+  if (choice === "nobody") return [];
+  const rules = choice
+    .split(",")
+    .map((c) => REPLY_RULES[c.trim()])
+    .filter((rule): rule is string => !!rule);
+  if (!rules.length) throw new Error(`unknown Bluesky reply setting '${value}'`);
+  return rules.map(($type) => ({ $type }));
 }
 
 /** Reads a job status, which the video service returns either bare or wrapped in `jobStatus`. */

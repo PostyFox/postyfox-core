@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Neillans.Adapters.Secrets.Core;
 using PostyFox.Application;
 using PostyFox.Application.Connectors;
 using PostyFox.Application.Services;
@@ -21,7 +22,7 @@ public sealed class HttpConnector(
     IHttpClientFactory httpFactory,
     IOptions<NodeConnectorsOptions> options,
     ILogger<HttpConnector> logger,
-    IServiceScopeFactory? scopeFactory = null) : IConnector, IOAuthConnector, ILimitsConnector, IRepostConnector, IDeleteConnector, IRefreshableConnector
+    IServiceScopeFactory? scopeFactory = null) : IConnector, IOAuthConnector, IOAuthClientDocuments, ILimitsConnector, IRepostConnector, IDeleteConnector, IRefreshableConnector
 {
     private readonly NodeConnectorsOptions _opts = options.Value;
 
@@ -68,23 +69,32 @@ public sealed class HttpConnector(
             : null;
     }
 
-    public async Task<string?> CompleteAuthorizationAsync(string requestToken, string requestTokenSecret, string verifier, CancellationToken ct = default)
+    public async Task<string?> CompleteAuthorizationAsync(string requestToken, string requestTokenSecret, string verifier, string? issuer = null, CancellationToken ct = default)
     {
         var res = await PostAsync("oauth/access-token", new
         {
             requestToken,
             requestTokenSecret,
             verifier,
+            issuer,
             operationalSecretJson = await OperationalSecretJsonAsync(ct)
         }, ct);
         if (res is null) return null;
         return res.Value.TryGetProperty("secretJson", out var s) ? s.GetString() : null;
     }
 
+    public async Task<string?> GetOAuthClientDocumentAsync(string document, CancellationToken ct = default)
+    {
+        var res = await PostAsync($"oauth/client-document/{Uri.EscapeDataString(document)}",
+            new { operationalSecretJson = await OperationalSecretJsonAsync(ct) }, ct);
+        return res?.GetRawText();
+    }
+
     public async Task<AuthState> IsAuthenticatedAsync(ConnectorContext context, CancellationToken ct = default)
     {
         var res = await PostAsync("is-authenticated", await CtxAsync(context, ct), ct);
         if (res is null) return new AuthState(false, "connectors-node unavailable");
+        await PersistRefreshedSecretAsync(context, res.Value, ct);
         var authed = res.Value.TryGetProperty("isAuthenticated", out var a) && a.GetBoolean();
         var detail = res.Value.TryGetProperty("detail", out var d) ? d.GetString() : null;
         return new AuthState(authed, detail);
@@ -127,6 +137,7 @@ public sealed class HttpConnector(
         };
         var res = await PostAsync("deliver", payload, ct);
         if (res is null) return DeliveryResult.Fail("connectors-node unavailable");
+        await PersistRefreshedSecretAsync(context, res.Value, ct);
         var success = res.Value.TryGetProperty("success", out var s) && s.GetBoolean();
         if (success)
             return DeliveryResult.Ok(
@@ -146,6 +157,7 @@ public sealed class HttpConnector(
         var payload = new { context = await CtxAsync(context, ct), externalId };
         var res = await PostAsync("repost", payload, ct);
         if (res is null) return DeliveryResult.Fail("connectors-node unavailable");
+        await PersistRefreshedSecretAsync(context, res.Value, ct);
         var success = res.Value.TryGetProperty("success", out var s) && s.GetBoolean();
         if (success)
             return DeliveryResult.Ok(
@@ -162,7 +174,9 @@ public sealed class HttpConnector(
     {
         var payload = new { context = await CtxAsync(context, ct), externalId };
         var res = await PostAsync("delete", payload, ct);
-        return res is not null && res.Value.TryGetProperty("success", out var s) && s.GetBoolean();
+        if (res is null) return false;
+        await PersistRefreshedSecretAsync(context, res.Value, ct);
+        return res.Value.TryGetProperty("success", out var s) && s.GetBoolean();
     }
 
     /// <summary>
@@ -185,6 +199,20 @@ public sealed class HttpConnector(
         targetId = c.TargetId,
         operationalSecretJson = await OperationalSecretJsonAsync(ct)
     };
+
+    /// <summary>
+    /// Stores the replacement secret a connector returns when an operation refreshed its tokens. atproto
+    /// refresh tokens are single-use: dropping the new one would lose the connection.
+    /// </summary>
+    private async Task PersistRefreshedSecretAsync(ConnectorContext context, JsonElement res, CancellationToken ct)
+    {
+        if (scopeFactory is null || context.ConnectorId == Guid.Empty
+            || !res.TryGetProperty("secretJson", out var s) || s.GetString() is not { Length: > 0 } secretJson)
+            return;
+        await using var scope = scopeFactory.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<ISecretsProvider>()
+            .SetSecretAsync(UserConnectorService.SecretName(context.ConnectorId, context.UserId), secretJson, ct);
+    }
 
     private async Task<string?> OperationalSecretJsonAsync(CancellationToken ct)
     {

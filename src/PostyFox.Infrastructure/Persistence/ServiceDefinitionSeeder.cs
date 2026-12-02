@@ -42,13 +42,21 @@ public static class ServiceDefinitionSeeder
             "help": "Your Bluesky handle.",
             "pattern": "^[^@]",
             "message": "Enter your handle without a leading “@” (e.g. yourname.bsky.social)."
-        } }
+          },
+          "Languages": {
+            "label": "Default languages",
+            "placeholder": "en",
+            "help": "Up to three language codes added to every post unless the post sets its own. Bluesky uses them for feeds and translation.",
+            "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*( *, *[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*){0,2}$",
+            "message": "Enter up to three language codes separated by commas, e.g. en, pt-BR."
+          } }
         """;
 
+    // Optional since Bluesky connects with OAuth; an app password still works instead.
     private const string BlueSkySecureSchema = """
         { "AppPassword": {
-            "label": "App password", "type": "password", "required": true,
-            "help": "Create a dedicated app password — never use your main password.",
+            "label": "App password", "type": "password",
+            "help": "Optional: use Connect instead. If you prefer an app password, create a dedicated one, never your main password.",
             "link": { "href": "https://bsky.app/settings/app-passwords", "text": "bsky.app/settings/app-passwords" }
         } }
         """;

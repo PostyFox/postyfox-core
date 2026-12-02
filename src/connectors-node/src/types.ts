@@ -45,6 +45,9 @@ export interface Post {
 export interface IsAuthenticatedResult {
   isAuthenticated: boolean;
   detail?: string;
+  /** A replacement for the connector secret when the operation refreshed its tokens (single-use
+   * refresh tokens must be persisted or the connection is lost). Core stores it. */
+  secretJson?: string;
 }
 
 export interface Target {
@@ -61,6 +64,9 @@ export interface DeliverResult {
   externalId?: string;
   externalUrl?: string;
   error?: string;
+  /** A replacement for the connector secret when the operation refreshed its tokens (single-use
+   * refresh tokens must be persisted or the connection is lost). Core stores it. */
+  secretJson?: string;
 }
 
 /**
@@ -96,6 +102,8 @@ export interface ConnectorLimits {
 export interface DeleteResult {
   success: boolean;
   error?: string;
+  /** As {@link DeliverResult.secretJson}. */
+  secretJson?: string;
 }
 
 /** Contract implemented by every platform connector. */
@@ -159,5 +167,9 @@ export interface OAuthProvider {
     requestTokenSecret: string;
     verifier: string;
     operationalSecretJson?: string | null;
+    /** The callback's `iss` parameter (RFC 9207), which atproto requires. */
+    issuer?: string | null;
   }): Promise<OAuthCompleteResult>;
+  /** Public documents the provider needs served on the web (atproto client metadata and JWKS). */
+  clientDocument?(name: string, operationalSecretJson?: string | null): Promise<unknown>;
 }

@@ -199,16 +199,38 @@ public static class ServiceEndpoints
             [FromQuery(Name = "code")] string? code,
             [FromQuery(Name = "token")] string? token,
             [FromQuery(Name = "session")] string? session,
+            // RFC 9207 issuer, which atproto (Bluesky) requires the client to check.
+            [FromQuery(Name = "iss")] string? iss,
             ClaimsPrincipal user, ConnectorOperationsService svc, CancellationToken ct) =>
         {
             // Correlation key stashed at start; verifier is optional (absent for MiAuth).
             var requestToken = FirstNonEmpty(oauthToken, state, token, session);
             var verifier = FirstNonEmpty(oauthVerifier, code) ?? "";
             var ok = !string.IsNullOrEmpty(requestToken)
-                && await svc.CompleteOAuthAsync(user.UserId()!, requestToken!, verifier, ct);
+                && await svc.CompleteOAuthAsync(user.UserId()!, requestToken!, verifier, iss, ct);
             return Results.Content(OAuthCallbackHtml(ok), "text/html");
         })
         .WithSummary("OAuth provider callback: completes the connect flow and closes the popup");
+
+        // Bluesky's authorisation servers fetch these: the client_id is the metadata URL, and the JWKS
+        // verifies PostyFox's client assertions. Public by design (oauth2-proxy skips auth on them).
+        app.MapGet("/api/connectors/oauth/bluesky/{document}.json", async (
+            string document, IConnectorRegistry registry, HttpResponse response, CancellationToken ct) =>
+        {
+            if (document is not ("client-metadata" or "jwks")
+                || !registry.TryGet("BlueSky", out var connector) || connector is not IOAuthClientDocuments docs)
+                return Results.NotFound();
+            string? json;
+            try { json = await docs.GetOAuthClientDocumentAsync(document, ct); }
+            catch (HttpRequestException) { json = null; } // connectors-node unreachable
+            if (json is null) return Results.Problem("Bluesky OAuth is not available", statusCode: StatusCodes.Status503ServiceUnavailable);
+            response.Headers.CacheControl = "public, max-age=300";
+            return Results.Content(json, "application/json");
+        })
+        .AllowAnonymous()
+        .WithTags("connectors")
+        .WithSummary("Bluesky OAuth client metadata and JWKS")
+        .WithDescription("Public atproto OAuth client documents: `client-metadata` (the client_id URL) and `jwks` (public signing keys).");
 
         // Anonymous companion to the token handshake below: a browser client with no PostyFox session
         // still needs to know which cookies to collect. Platform metadata only, no user context.

@@ -237,13 +237,24 @@ why it is opt-in per target.
 
 ### Bluesky
 
-- `configJson` → `{ "Handle": "alice.bsky.social" }`
-- `secretJson` → `{ "AppPassword": "xxxx-xxxx-xxxx-xxxx" }`
+- `configJson` → `{ "Handle": "alice.bsky.social", "Languages": "en" }`. `Languages` is the default;
+  the post options `Languages`, `Replies` and `Quotes` arrive merged over config at delivery.
+- `secretJson` is either an atproto OAuth session, `{ "Did", "Session", "ExpiresAt" }` (written by the
+  connect flow, see `bluesky-oauth.ts`), or the fallback `{ "AppPassword": "xxxx-xxxx-xxxx-xxxx" }`.
+- `operationalSecretJson` → `{ "privateJwk": "…" }`, the confidential-client signing key core
+  generates (see [OAuth connectors](../../docs/oauth-connectors.md#bluesky)).
+- OAuth sessions use single-use refresh tokens. Any operation that refreshes them returns the new
+  session as `secretJson` and core persists it; `refresh-token` renews ahead of expiry. Sessions are
+  cached per DID in-process so concurrent requests use the newest tokens, which relies on running a
+  single connectors-node replica.
 - `list-targets` returns a single target `{ id: handle, name: "Bluesky: <handle>" }`.
 - `deliver` posts `post.body` with markdown links (`[text](https://url)`) and
   `**bold**` stripped to their visible text, link facets over that text and over
   any bare http(s) URL, plus atproto's mention/hashtag detection (unresolved
-  mentions dropped). Returns `externalId` = post `uri`,
+  mentions dropped). `Languages` (up to three BCP-47 tags) becomes the post's `langs`.
+  `Replies` (`nobody`, or a comma list of `mentioned`, `following`, `followers`) adds a threadgate and
+  `Quotes: disabled` a postgate; a gated post and its gates are written in one `applyWrites` under a
+  shared rkey. Returns `externalId` = post `uri`+`cid`,
   `externalUrl` = `https://bsky.app/profile/<handle>/post/<rkey>`.
 
 ### Tumblr

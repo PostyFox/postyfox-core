@@ -31,7 +31,12 @@ public class ServiceEndpointsTests(CustomWebApplicationFactory factory) : IClass
         var bluesky = Assert.Single(defs!, d => d.Id == "BlueSky");
         Assert.True(bluesky.SupportsRating);
         Assert.False(bluesky.RequiresRating);
-        Assert.Null(bluesky.PostOptionsSchema); // nothing to choose per submission
+        Assert.True(bluesky.SupportsOAuth);
+        // Per post: languages (overriding the connector default), reply and quote controls.
+        Assert.NotNull(bluesky.PostOptionsSchema);
+        Assert.Contains("\"Languages\"", bluesky.PostOptionsSchema);
+        Assert.Contains("\"Replies\"", bluesky.PostOptionsSchema);
+        Assert.Contains("\"Quotes\"", bluesky.PostOptionsSchema);
         Assert.Null(bluesky.Warning); // an official API, nothing to warn about
         // Bluesky has no click-to-reveal content warning mechanism.
         Assert.False(bluesky.SupportsContentWarning);

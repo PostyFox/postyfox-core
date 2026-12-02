@@ -1,3 +1,5 @@
+using System.Buffers.Text;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Neillans.Adapters.Secrets.Core;
 using PostyFox.Application.Resources;
@@ -23,6 +25,7 @@ public sealed class OperationalSecretService(ISecretsProvider secrets)
     public const string SofurryClientSecret = "SofurryClientSecret";
     public const string DeviantartClientId = "DeviantartClientId";
     public const string DeviantartClientSecret = "DeviantartClientSecret";
+    public const string BlueskyOAuthClientKey = "BlueskyOAuthClientKey";
 
     private static readonly IReadOnlyList<Definition> Definitions =
     [
@@ -35,7 +38,8 @@ public sealed class OperationalSecretService(ISecretsProvider secrets)
         new(SofurryClientId, "SoFurry", "Client ID", "SoFurry OAuth application client ID, from developer.sofurry.com/apps."),
         new(SofurryClientSecret, "SoFurry", "Client secret", "SoFurry OAuth application client secret, from developer.sofurry.com/apps."),
         new(DeviantartClientId, "DeviantArt", "Client ID", "DeviantArt OAuth application client_id, from deviantart.com/studio/apps."),
-        new(DeviantartClientSecret, "DeviantArt", "Client secret", "DeviantArt OAuth application client_secret, from deviantart.com/studio/apps.")
+        new(DeviantartClientSecret, "DeviantArt", "Client secret", "DeviantArt OAuth application client_secret, from deviantart.com/studio/apps."),
+        new(BlueskyOAuthClientKey, "Bluesky", "OAuth client key", "Private ES256 JWK that signs PostyFox's Bluesky OAuth requests. Generated automatically on first use; replacing or deleting it disconnects every Bluesky OAuth connection.")
     ];
 
     public async Task<IReadOnlyList<OperationalSecretStatus>> ListAsync(CancellationToken ct = default)
@@ -99,6 +103,19 @@ public sealed class OperationalSecretService(ISecretsProvider secrets)
             return JsonSerializer.Serialize(new { clientId, clientSecret });
         }
 
+        if (platform.Equals("BlueSky", StringComparison.OrdinalIgnoreCase))
+        {
+            // atproto confidential client: no operator setup, the key is created on first use.
+            var privateJwk = await secrets.GetSecretAsync(BlueskyOAuthClientKey, ct);
+            if (string.IsNullOrWhiteSpace(privateJwk))
+            {
+                await secrets.SetSecretAsync(BlueskyOAuthClientKey, NewEs256Jwk(), ct);
+                // Re-read so concurrent first uses converge on whichever key was stored last.
+                privateJwk = await secrets.GetSecretAsync(BlueskyOAuthClientKey, ct);
+            }
+            return string.IsNullOrWhiteSpace(privateJwk) ? null : JsonSerializer.Serialize(new { privateJwk });
+        }
+
         if (platform.Equals("DeviantArt", StringComparison.OrdinalIgnoreCase))
         {
             var values = await secrets.GetSecretsAsync([DeviantartClientId, DeviantartClientSecret], ct);
@@ -109,6 +126,23 @@ public sealed class OperationalSecretService(ISecretsProvider secrets)
         }
 
         return null;
+    }
+
+    /// <summary>A new P-256 private key as a JWK, the form atproto's client library imports.</summary>
+    internal static string NewEs256Jwk()
+    {
+        using var ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var p = ec.ExportParameters(includePrivateParameters: true);
+        return JsonSerializer.Serialize(new
+        {
+            kty = "EC",
+            crv = "P-256",
+            x = Base64Url.EncodeToString(p.Q.X),
+            y = Base64Url.EncodeToString(p.Q.Y),
+            d = Base64Url.EncodeToString(p.D),
+            kid = $"postyfox-{Guid.NewGuid():N}",
+            alg = "ES256",
+        });
     }
 
     private static Definition? Find(string key) =>

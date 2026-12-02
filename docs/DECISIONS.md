@@ -353,3 +353,24 @@ disabled, ~950MB for FurAffinity and Toyhouse, plus a RAM-backed /tmp) and a
 becomes the solver's rather than the pairing browser's. Ko-fi keeps the ADR-010 behaviour: its
 Cloudflare rules reject Node's TLS fingerprint even with a valid clearance (curl passes with none),
 so a solver cannot help it.
+
+---
+
+## ADR-020: Bluesky connects with atproto OAuth as a confidential client
+
+**Context.** Bluesky connections used app passwords, which users create by hand and which carry
+broad account access. atproto OAuth replaces them, but differs from the other OAuth connectors: the
+`client_id` is a public metadata URL, tokens are DPoP-bound, refresh tokens are single-use, and
+public clients are capped at two-week sessions.
+
+**Decision.** PostyFox is a confidential client with an ES256 key core generates on first use and
+keeps as the `BlueskyOAuthClientKey` operational secret. core-api serves the client metadata and
+JWKS anonymously; connectors-node builds both from `PUBLIC_BASE_URL` and the key. Scopes are granular
+(posts, reposts, gates, blobs, video service auth). Connector operations return a replacement secret
+whenever they refreshed tokens and `HttpConnector` persists it; connectors-node keeps the newest
+session per DID in memory and serialises refreshes. App passwords stay as a fallback, so existing
+connectors keep working until their owners reconnect.
+
+**Trade-off.** No operator setup and no passwords, at the cost of an https-only flow (local stacks keep
+app passwords), a key whose loss disconnects every Bluesky user, and a hard requirement that
+connectors-node runs as one replica until refresh locking moves out of process.
