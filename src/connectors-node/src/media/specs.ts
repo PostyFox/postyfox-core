@@ -79,6 +79,14 @@ export const DEVIANTART_SPEC: MediaSpec = {
   maxAttachments: 1,
 };
 
+// LinkedIn Images API: JPG, PNG or GIF under 36,152,320 pixels (6000×6000 fits); no byte cap is
+// documented. Multi-image posts take 2 to 20 images. Video is not supported by this connector yet.
+export const LINKEDIN_SPEC: MediaSpec = {
+  image: { maxWidth: 6000, maxHeight: 6000, allowedMimeTypes: ["image/jpeg", "image/png", "image/gif"] },
+  video: { allowedMimeTypes: [] },
+  maxAttachments: 20,
+};
+
 /** Fallback used before an instance's live limits are known (or when it reports none). */
 export const FEDIVERSE_SPEC: MediaSpec = {
   image: { maxWidth: 2048, maxHeight: 2048, maxBytes: 8_388_608, allowedMimeTypes: ["image/jpeg", "image/png", "image/webp", "image/gif"] },

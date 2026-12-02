@@ -120,6 +120,16 @@ public class ServiceEndpointsTests(CustomWebApplicationFactory factory) : IClass
         Assert.Null(deviantart.MaxContentLength);
         Assert.Contains("\"GalleryIds\"", deviantart.PostOptionsSchema);
 
+        var linkedin = Assert.Single(defs!, d => d.Id == "LinkedIn");
+        Assert.True(linkedin.SupportsOAuth);
+        Assert.False(linkedin.SupportsTitle);
+        Assert.False(linkedin.SupportsTags); // hashtags go in the body
+        Assert.True(linkedin.SupportsDelete);
+        Assert.False(linkedin.SupportsRepost);
+        Assert.False(linkedin.RequiresMedia);
+        Assert.Equal(3000, linkedin.MaxContentLength);
+        Assert.Null(linkedin.SecureConfigSchema); // credentials come from the connect flow
+
         // A platform that requires tags without declaring a minimum needs one.
         Assert.Equal(1, Assert.Single(defs!, d => d.Id == "FurAffinity").MinTags);
         Assert.Equal(0, kofi.MinTags);

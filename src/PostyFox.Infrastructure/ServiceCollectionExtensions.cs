@@ -455,6 +455,32 @@ public static class ServiceCollectionExtensions
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<HttpConnector>>(),
             sp.GetRequiredService<IServiceScopeFactory>()));
 
+        services.AddSingleton<IConnector>(sp => new HttpConnector(
+            "LinkedIn",
+            new ConnectorDescriptor(
+                "LinkedIn",
+                "LinkedIn",
+                // Member posts have commentary only; titles belong to articles.
+                SupportsTitle: false,
+                SupportsMedia: true,
+                SupportsThreads: false,
+                // LinkedIn's post commentary limit.
+                MaxContentLength: 3000,
+                // OAuth2 authorization-code flow with the self-serve w_member_social scope. The app's
+                // client id/secret are operational secrets (LinkedinClientId/LinkedinClientSecret).
+                // Tokens last 60 days with no refresh token, so users reconnect when they lapse.
+                SupportsOAuth: true,
+                // No tags field: hashtags are woven into the body, which the connector turns into
+                // LinkedIn hashtags.
+                SupportsTags: false,
+                SupportsDelete: true
+                // No SupportsRepost: resharing as a member isn't documented for w_member_social.
+                ),
+            sp.GetRequiredService<IHttpClientFactory>(),
+            sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<NodeConnectorsOptions>>(),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<HttpConnector>>(),
+            sp.GetRequiredService<IServiceScopeFactory>()));
+
         AddFediverse("Mastodon", "Mastodon", 500);
         AddFediverse("Pleroma", "Pleroma", 5000);
         AddFediverse("Akkoma", "Akkoma", 5000);

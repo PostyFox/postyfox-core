@@ -375,4 +375,23 @@ public class HttpConnectorTests
         using var payload = JsonDocument.Parse(handler.LastBody!);
         Assert.Contains("\"privateJwk\"", payload.RootElement.GetProperty("operationalSecretJson").GetString());
     }
+
+    [Fact]
+    public async Task LinkedIn_sends_operational_credentials_only_once_both_are_set()
+    {
+        var services = new ServiceCollection();
+        services.AddInMemorySecretsProvider();
+        services.AddScoped<OperationalSecretService>();
+        await using var provider = services.BuildServiceProvider();
+        var secrets = provider.GetRequiredService<ISecretsProvider>();
+        var operational = provider.GetRequiredService<OperationalSecretService>();
+
+        await secrets.SetSecretAsync(OperationalSecretService.LinkedinClientId, "li-client");
+        Assert.Null(await operational.ConnectorCredentialsJsonAsync("LinkedIn"));
+
+        await secrets.SetSecretAsync(OperationalSecretService.LinkedinClientSecret, "li-secret");
+        var json = await operational.ConnectorCredentialsJsonAsync("LinkedIn");
+        Assert.Contains("\"clientId\":\"li-client\"", json);
+        Assert.Contains("\"clientSecret\":\"li-secret\"", json);
+    }
 }
