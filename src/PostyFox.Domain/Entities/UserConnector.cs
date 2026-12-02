@@ -31,6 +31,11 @@ public class UserConnector
     /// set one.
     /// </summary>
     public ContentRating? DefaultRating { get; set; }
+    /// <summary>
+    /// How the stored credential was last set. Null when unknown (no credential yet, or one stored
+    /// before this was tracked); token refreshes don't change it.
+    /// </summary>
+    public CredentialSource? CredentialSource { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 

@@ -93,7 +93,9 @@ public sealed record UserConnectorDto(
     /// </summary>
     bool DefaultIncludeTags = true,
     /// <summary>See <see cref="Domain.Entities.UserConnector.DefaultRating"/>.</summary>
-    ContentRating? DefaultRating = null);
+    ContentRating? DefaultRating = null,
+    /// <summary>See <see cref="Domain.Entities.UserConnector.CredentialSource"/>.</summary>
+    CredentialSource? CredentialSource = null);
 
 /// <summary>
 /// A destination the user has chosen to expose for posting under one connector login (e.g. one

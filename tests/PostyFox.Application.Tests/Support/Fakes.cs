@@ -75,6 +75,21 @@ public sealed class FakeConnector(
     { DeliverCount++; return Task.FromResult(deliver?.Invoke(post) ?? DeliveryResult.Ok("ext-1", "http://x/1")); }
 }
 
+/// <summary>An OAuth connector whose flow always succeeds, yielding <paramref name="secretJson"/>.</summary>
+public sealed class FakeOAuthConnector(string platform, string secretJson = "{\"Token\":\"t\"}") : IConnector, IOAuthConnector
+{
+    public ConnectorDescriptor Describe() => new(platform, platform, true, false, false, null, SupportsOAuth: true);
+    public Task<AuthState> IsAuthenticatedAsync(ConnectorContext c, CancellationToken t = default) => Task.FromResult(new AuthState(true));
+    public Task<IReadOnlyList<ConnectorTarget>> ListTargetsAsync(ConnectorContext c, CancellationToken t = default)
+        => Task.FromResult<IReadOnlyList<ConnectorTarget>>([]);
+    public Task<DeliveryResult> DeliverAsync(ConnectorContext c, RenderedPost post, CancellationToken t = default)
+        => Task.FromResult(DeliveryResult.Ok("ext-1", "http://x/1"));
+    public Task<OAuthStart?> StartAuthorizationAsync(string callbackUrl, string? configJson, CancellationToken ct = default)
+        => Task.FromResult<OAuthStart?>(new OAuthStart("https://provider/authorize", "request-token", "{}"));
+    public Task<string?> CompleteAuthorizationAsync(string requestToken, string requestTokenSecret, string verifier, string? issuer = null, CancellationToken ct = default)
+        => Task.FromResult<string?>(secretJson);
+}
+
 public sealed class FakeConnectorWithMediaSpec(string platform, MediaSpec mediaSpec) : IConnector
 {
     public ConnectorDescriptor Describe() => new(platform, platform, true, true, false, null, MediaSpec: mediaSpec);

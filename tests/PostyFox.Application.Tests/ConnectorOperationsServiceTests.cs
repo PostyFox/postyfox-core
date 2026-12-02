@@ -31,6 +31,23 @@ public class ConnectorOperationsServiceTests
     }
 
     [Fact]
+    public async Task Completing_OAuth_stores_the_secret_and_marks_the_connector_as_OAuth()
+    {
+        using var db = TestDbContext.Create();
+        var id = await SeedAsync(db, "BlueSky", "{\"Handle\":\"a.bsky.social\"}");
+        var secrets = new FakeSecretStore();
+        var svc = New(db, secrets, new FakeTelegramGateway(), new FakeOAuthConnector("BlueSky", "{\"Did\":\"did:plc:a\"}"));
+
+        var url = await svc.StartOAuthAsync("u1", id, "https://app/cb");
+        var ok = await svc.CompleteOAuthAsync("u1", "request-token", "code", "https://bsky.social");
+
+        Assert.Equal("https://provider/authorize", url);
+        Assert.True(ok);
+        Assert.Equal("{\"Did\":\"did:plc:a\"}", secrets.Store[UserConnectorService.SecretName(id, "u1")]);
+        Assert.Equal(PostyFox.Domain.Enums.CredentialSource.OAuth, db.UserConnectors.Single(c => c.Id == id).CredentialSource);
+    }
+
+    [Fact]
     public async Task IsAuthenticated_dispatches_to_connector()
     {
         using var db = TestDbContext.Create();

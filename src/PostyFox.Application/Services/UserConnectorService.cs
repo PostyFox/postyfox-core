@@ -3,6 +3,7 @@ using Neillans.Adapters.Secrets.Core;
 using PostyFox.Application.Abstractions;
 using PostyFox.Application.Connectors;
 using PostyFox.Application.Dtos;
+using PostyFox.Domain.Enums;
 using PostyFox.Domain.Entities;
 
 namespace PostyFox.Application.Services;
@@ -17,14 +18,16 @@ public sealed class UserConnectorService(IAppDbContext db, ISecretsProvider secr
             .Include(c => c.ServiceDefinition)
             .OrderBy(c => c.DisplayName)
             .Select(c => new UserConnectorDto(c.Id, c.ServiceDefinitionId,
-                c.ServiceDefinition!.Platform, c.DisplayName, c.ConfigJson, c.Enabled, c.DefaultIncludeTags, c.DefaultRating))
+                c.ServiceDefinition!.Platform, c.DisplayName, c.ConfigJson, c.Enabled, c.DefaultIncludeTags, c.DefaultRating,
+                c.CredentialSource))
             .ToListAsync(ct);
 
     public async Task<UserConnectorDto?> GetAsync(string userId, Guid id, CancellationToken ct = default) =>
         await db.UserConnectors.Where(c => c.UserId == userId && c.Id == id)
             .Include(c => c.ServiceDefinition)
             .Select(c => new UserConnectorDto(c.Id, c.ServiceDefinitionId,
-                c.ServiceDefinition!.Platform, c.DisplayName, c.ConfigJson, c.Enabled, c.DefaultIncludeTags, c.DefaultRating))
+                c.ServiceDefinition!.Platform, c.DisplayName, c.ConfigJson, c.Enabled, c.DefaultIncludeTags, c.DefaultRating,
+                c.CredentialSource))
             .FirstOrDefaultAsync(ct);
 
     public async Task<UserConnectorDto?> UpsertAsync(string userId, UserConnectorUpsertRequest request, CancellationToken ct = default)
@@ -63,6 +66,7 @@ public sealed class UserConnectorService(IAppDbContext db, ISecretsProvider secr
         entity.Enabled = request.Enabled;
         entity.DefaultIncludeTags = request.DefaultIncludeTags;
         entity.DefaultRating = request.DefaultRating;
+        if (!string.IsNullOrWhiteSpace(request.SecureConfigJson)) entity.CredentialSource = CredentialSource.Manual;
         entity.UpdatedAt = clock.UtcNow;
         await db.SaveChangesAsync(ct);
 
@@ -70,7 +74,7 @@ public sealed class UserConnectorService(IAppDbContext db, ISecretsProvider secr
             await secrets.SetSecretAsync(SecretName(entity.Id, userId), request.SecureConfigJson, ct);
 
         return new UserConnectorDto(entity.Id, entity.ServiceDefinitionId, def.Platform, entity.DisplayName,
-            entity.ConfigJson, entity.Enabled, entity.DefaultIncludeTags, entity.DefaultRating);
+            entity.ConfigJson, entity.Enabled, entity.DefaultIncludeTags, entity.DefaultRating, entity.CredentialSource);
     }
 
     public async Task<bool> DeleteAsync(string userId, Guid id, CancellationToken ct = default)
