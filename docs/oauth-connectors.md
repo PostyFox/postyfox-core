@@ -2,7 +2,7 @@
 
 Some platforms let a user connect by clicking a button and authorising in the provider's UI, rather
 than pasting API tokens. Today this covers **Bluesky** (atproto OAuth), **Tumblr** (OAuth 1.0a), **Instagram** (OAuth2, Business
-Login for Instagram), **SoFurry** and **DeviantArt** (OAuth2 with PKCE) and the **Fediverse** platforms (Mastodon, Pleroma, Akkoma, Friendica,
+Login for Instagram), **LinkedIn** (OAuth2), **SoFurry** and **DeviantArt** (OAuth2 with PKCE) and the **Fediverse** platforms (Mastodon, Pleroma, Akkoma, Friendica,
 Iceshrimp, GoToSocial, Hometown and Pixelfed), all served by one generic megalodon connector that
 auto-detects the instance's software (nodeinfo → SNS) and runs whichever authorisation the instance
 uses (OAuth2 for Mastodon-family, MiAuth for Iceshrimp/Misskey-family).
@@ -14,7 +14,7 @@ opaquely:
 | Family | `requestToken` (correlation) | `verifier` (from callback) | Exchange credential |
 |--------|------------------------------|----------------------------|---------------------|
 | OAuth 1.0a (Tumblr) | request token | `oauth_verifier` | request token + verifier |
-| OAuth2 (Mastodon-style, Instagram) | random `state` echoed back | `code` | authorisation `code` |
+| OAuth2 (Mastodon-style, Instagram, LinkedIn) | random `state` echoed back | `code` | authorisation `code` |
 | OAuth2 + PKCE (SoFurry, DeviantArt) | random `state` echoed back | `code` | authorisation `code` + code verifier (held in `requestTokenSecret`) |
 | MiAuth (Iceshrimp/Misskey-family) | session token | *(none)* | stored session token |
 
@@ -231,6 +231,41 @@ connectors-node, which therefore must stay a single replica (it already is, for 
 
 **App passwords** remain as a fallback: the secure schema still offers an optional app password, and a
 connector whose secret holds one logs in with it as before.
+
+## Operator setup (LinkedIn)
+
+LinkedIn posts go to the connected member's own feed through the versioned Posts API
+(<https://learn.microsoft.com/linkedin/marketing/community-management/shares/posts-api>).
+
+1. Create an app at <https://www.linkedin.com/developers/apps> (LinkedIn requires a Company Page to
+   associate it with). On the **Products** tab add **Share on LinkedIn** and **Sign In with LinkedIn
+   using OpenID Connect**; both are self-serve.
+2. On the **Auth** tab add the redirect URL:
+
+   ```
+   {OAUTH_CALLBACK_BASE_URL}/api/connectors/oauth/callback
+   ```
+
+   Same callback base as the other OAuth connectors. It **must match exactly**.
+3. Sign in with a Keycloak account carrying the `postyfox-admin` realm role, open
+   **Administration**, and set the LinkedIn client ID and client secret. They are stored as
+   `LinkedinClientId` and `LinkedinClientSecret`.
+
+   If either operational secret is missing, LinkedIn OAuth fails closed with a configuration error.
+
+**Scopes.** `openid profile` to identify the member (their id becomes the post's
+`urn:li:person:{id}` author) and `w_member_social` to post and delete. Company Pages need
+`w_organization_social` from LinkedIn's Community Management API, which requires LinkedIn's approval,
+so they aren't supported.
+
+**Token lifetime.** Access tokens last 60 days and LinkedIn issues refresh tokens only to approved
+Marketing Developer Platform partners, so there is nothing to refresh: the user reconnects when the
+token lapses. The secret stores `{AccessToken, TokenExpiresAt, PersonId, Name}`. The expiry is
+deliberately not called `ExpiresAt`, which would enlist the connector in the refresh sweeper; once it
+passes, the connector reports the connection as expired.
+
+**API version.** Requests send `LinkedIn-Version: 202611` (`LINKEDIN_VERSION` in `linkedin.ts`).
+LinkedIn supports each monthly version for at least a year, so bump it before that version is sunset.
 
 ## Operator setup (Iceshrimp / Fediverse)
 

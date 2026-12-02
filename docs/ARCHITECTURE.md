@@ -41,7 +41,7 @@ flowchart TB
         core["core-api (C#)<br/>profile/keys, admin, services,<br/>connectors, media, templates, triggers"]
         post["post-api (C#)<br/>post intake, drafts, status,<br/>webhook callbacks"]
         worker["posting-worker (C#)<br/>generate → deliver pipeline,<br/>sweepers"]
-        node["connectors-node (TS)<br/>Bluesky, Tumblr, Instagram, Fediverse,<br/>FurAffinity, Toyhouse, Ko-fi, SoFurry,<br/>DeviantArt, Artconomy, X"]
+        node["connectors-node (TS)<br/>Bluesky, Tumblr, Instagram, Fediverse,<br/>FurAffinity, Toyhouse, Ko-fi, SoFurry,<br/>DeviantArt, Artconomy, LinkedIn, X"]
     end
 
     subgraph backing["Backing services"]
@@ -52,7 +52,7 @@ flowchart TB
         otel["OTel Collector"]
     end
 
-    ext["External platforms<br/>Discord · Telegram · Bluesky · Tumblr · Instagram · Fediverse ·<br/>FurAffinity · Toyhouse · Ko-fi · SoFurry · DeviantArt · Artconomy · X"]
+    ext["External platforms<br/>Discord · Telegram · Bluesky · Tumblr · Instagram · Fediverse ·<br/>FurAffinity · Toyhouse · Ko-fi · SoFurry · DeviantArt · Artconomy · LinkedIn · X"]
     src["External event sources<br/>(signed webhooks)"]
 
     client --> edge --> core & post
@@ -280,7 +280,7 @@ Notes:
 - **Secrets are never in domain tables.** Per-user connector secrets live in the secret store under
   `conn-{connectorId:N}-{userId}`; trigger signing secrets under `trigger-{sourceType}-signing`;
   platform secrets (e.g. `TelegramApiID`/`TelegramApiHash` and
-  `TumblrConsumerKey`/`TumblrConsumerSecret`, `SofurryClientId`/`SofurryClientSecret`, `DeviantartClientId`/`DeviantartClientSecret`) under their own names. The store is a
+  `TumblrConsumerKey`/`TumblrConsumerSecret`, `SofurryClientId`/`SofurryClientSecret`, `DeviantartClientId`/`DeviantartClientSecret`, `LinkedinClientId`/`LinkedinClientSecret`) under their own names. The store is a
   pluggable `ISecretsProvider` (`adapters-secrets` library): in-memory for local/dev, and
   HashiCorp Vault, BitWarden/VaultWarden, Azure Key Vault, or Infisical for deployments, selected via
   `Secrets:Provider`. There is no database table backing it. The fixed platform-secret catalogue is
@@ -354,6 +354,7 @@ the connector-ops endpoints never hard-code a platform.
 | Ko-fi | connectors-node | Cookie-authenticated site form workflow |
 | SoFurry | connectors-node | Documented public API, OAuth2 + PKCE connect flow |
 | DeviantArt | connectors-node | Documented API (Sta.sh submit + publish), OAuth2 + PKCE connect flow |
+| LinkedIn | connectors-node | Versioned Posts and Images APIs, OAuth2 connect flow (`w_member_social`) |
 | Artconomy | connectors-node | Cookie-authenticated calls to the site's own JSON API |
 | Instagram | connectors-node | Content Publishing API (Business Login for Instagram), OAuth2 connect flow; fetches media by URL from core-api's staged-media route |
 | Fediverse (Mastodon, Pleroma, Akkoma, Friendica, Iceshrimp, GoToSocial, Hometown, Pixelfed) | connectors-node | `megalodon`, one generic connector; SNS auto-detected per instance; OAuth2 / MiAuth connect flow |

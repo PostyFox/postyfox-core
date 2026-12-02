@@ -160,6 +160,11 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             });
             db.ServiceDefinitions.Add(new ServiceDefinition
             {
+                Id = "LinkedIn", Name = "LinkedIn", Platform = "LinkedIn", Enabled = true,
+                ConfigSchema = "{}"
+            });
+            db.ServiceDefinitions.Add(new ServiceDefinition
+            {
                 Id = "Mastodon", Name = "Mastodon", Platform = "Mastodon", Enabled = true,
                 ConfigSchema = "{\"InstanceUrl\":\"\"}"
             });

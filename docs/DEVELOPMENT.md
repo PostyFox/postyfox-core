@@ -117,7 +117,8 @@ Trigger signing secrets live in the secret store under `trigger-{sourceType}-sig
 with the Keycloak `postyfox-admin` realm role can manage connector operational credentials at
 `/admin`. Telegram uses `TelegramApiID` / `TelegramApiHash`; Tumblr uses `TumblrConsumerKey` /
 `TumblrConsumerSecret`; Instagram uses `InstagramAppId` / `InstagramAppSecret`; SoFurry uses `SofurryClientId` /
-`SofurryClientSecret`; DeviantArt uses `DeviantartClientId` / `DeviantartClientSecret`. Values are
+`SofurryClientSecret`; DeviantArt uses `DeviantartClientId` / `DeviantartClientSecret`; LinkedIn uses
+`LinkedinClientId` / `LinkedinClientSecret`. Values are
 written to the configured secret provider and are never returned. Operator setup for each OAuth
 platform is in [docs/oauth-connectors.md](./oauth-connectors.md).
 

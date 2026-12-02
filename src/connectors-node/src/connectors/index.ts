@@ -6,6 +6,7 @@ import { DeviantartConnector } from "./deviantart.js";
 import { FurAffinityConnector } from "./furaffinity.js";
 import { InstagramConnector } from "./instagram.js";
 import { KofiConnector } from "./kofi.js";
+import { LinkedinConnector } from "./linkedin.js";
 import { MegalodonConnector } from "./megalodon.js";
 import { ToyhouseConnector } from "./toyhouse.js";
 import { SofurryConnector } from "./sofurry.js";
@@ -28,6 +29,7 @@ export function createDefaultRegistry(
   registry.set("instagram", new InstagramConnector(undefined, mediaStore));
   registry.set("sofurry", new SofurryConnector({ mediaStore }));
   registry.set("deviantart", new DeviantartConnector({ mediaStore }));
+  registry.set("linkedin", new LinkedinConnector({ mediaStore }));
   registry.set("x", new XConnector({ mediaStore }));
 
   // Fediverse platforms served by megalodon. The SNS is auto-detected from the instance's nodeinfo

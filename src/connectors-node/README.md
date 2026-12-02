@@ -13,6 +13,7 @@ are Node-only:
 - **Ko-fi** via its authenticated site forms
 - **SoFurry** via its documented public API and an OAuth2 + PKCE connect flow
 - **DeviantArt** via its documented API (Sta.sh submit + publish) and an OAuth2 + PKCE connect flow
+- **LinkedIn** via the versioned Posts and Images APIs and an OAuth2 connect flow
 - **Artconomy** via the JSON API its own frontend uses, with a paired browser session
 - **Instagram** via the Instagram Content Publishing API (Business Login for Instagram)
 - **Fediverse** (Mastodon, Pleroma, Akkoma, Friendica, Iceshrimp, GoToSocial, Hometown, Pixelfed) via
@@ -61,7 +62,7 @@ If `INTERNAL_TOKEN` is not configured, all requests are allowed (dev only).
 ## HTTP contract
 
 `:platform` is one of `BlueSky`, `Tumblr`, `FurAffinity`, `Toyhouse`, `X`, `Kofi`, `Artconomy`,
-`SoFurry`, `DeviantArt`, `Instagram`, `Mastodon`, `Pleroma`, `Akkoma`, `Friendica`, `Iceshrimp`,
+`SoFurry`, `DeviantArt`, `LinkedIn`, `Instagram`, `Mastodon`, `Pleroma`, `Akkoma`, `Friendica`, `Iceshrimp`,
 `GoToSocial`, `Hometown` or `Pixelfed` (case-insensitive). Unknown platforms return
 `404 { "error": "unknown platform" }`. Optional routes (`limits`, `repost`, `delete`, `refresh-token`,
 `oauth/*`) return `400 { "error": "<capability> not supported" }` for a platform that lacks them, and
@@ -375,6 +376,21 @@ why it is opt-in per target.
 - Cloudflare challenges are solved the same way as FurAffinity's (Toyhouse sanctions this; see
   ADR-019), so with `CF_SOLVER_URL` set the solver's User-Agent replaces the paired one. Automated
   login is not attempted: an expired login means re-pairing.
+
+### LinkedIn
+
+- `secretJson` → `{ "AccessToken", "TokenExpiresAt", "PersonId", "Name" }`, written by the connect
+  flow (the member comes from OpenID Connect `userinfo`). No `configJson` fields.
+- `operationalSecretJson` → `{ "clientId", "clientSecret" }` (`LinkedinClientId`/`LinkedinClientSecret`).
+- `list-targets` returns the member as `{ id: PersonId, name: "LinkedIn: <name>" }`.
+- `deliver` posts `post.body` to the member's feed (`POST /rest/posts`, `LinkedIn-Version` header).
+  The body is converted to LinkedIn's Little Text Format: reserved characters are backslash-escaped and
+  the `#hashtags` core weaves in become hashtag templates. Images (JPEG, PNG or GIF, up to 20) are
+  registered with the Images API and uploaded first; one is attached as `content.media`, several as
+  `content.multiImage`. Video is not supported. `externalId` is the post URN from the `x-restli-id`
+  header, `externalUrl` its `linkedin.com/feed/update/<urn>/` page. `delete` removes it.
+- No refresh: tokens last 60 days and self-serve apps get no refresh token, so an expired connection
+  needs reconnecting.
 
 ### X
 

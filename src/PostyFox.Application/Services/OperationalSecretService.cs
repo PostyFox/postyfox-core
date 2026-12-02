@@ -26,6 +26,8 @@ public sealed class OperationalSecretService(ISecretsProvider secrets)
     public const string DeviantartClientId = "DeviantartClientId";
     public const string DeviantartClientSecret = "DeviantartClientSecret";
     public const string BlueskyOAuthClientKey = "BlueskyOAuthClientKey";
+    public const string LinkedinClientId = "LinkedinClientId";
+    public const string LinkedinClientSecret = "LinkedinClientSecret";
 
     private static readonly IReadOnlyList<Definition> Definitions =
     [
@@ -39,6 +41,8 @@ public sealed class OperationalSecretService(ISecretsProvider secrets)
         new(SofurryClientSecret, "SoFurry", "Client secret", "SoFurry OAuth application client secret, from developer.sofurry.com/apps."),
         new(DeviantartClientId, "DeviantArt", "Client ID", "DeviantArt OAuth application client_id, from deviantart.com/studio/apps."),
         new(DeviantartClientSecret, "DeviantArt", "Client secret", "DeviantArt OAuth application client_secret, from deviantart.com/studio/apps."),
+        new(LinkedinClientId, "LinkedIn", "Client ID", "LinkedIn app client ID, from linkedin.com/developers/apps (Auth tab)."),
+        new(LinkedinClientSecret, "LinkedIn", "Client secret", "LinkedIn app primary client secret, from linkedin.com/developers/apps (Auth tab)."),
         new(BlueskyOAuthClientKey, "Bluesky", "OAuth client key", "Private ES256 JWK that signs PostyFox's Bluesky OAuth requests. Generated automatically on first use; replacing or deleting it disconnects every Bluesky OAuth connection.")
     ];
 
@@ -114,6 +118,15 @@ public sealed class OperationalSecretService(ISecretsProvider secrets)
                 privateJwk = await secrets.GetSecretAsync(BlueskyOAuthClientKey, ct);
             }
             return string.IsNullOrWhiteSpace(privateJwk) ? null : JsonSerializer.Serialize(new { privateJwk });
+        }
+
+        if (platform.Equals("LinkedIn", StringComparison.OrdinalIgnoreCase))
+        {
+            var values = await secrets.GetSecretsAsync([LinkedinClientId, LinkedinClientSecret], ct);
+            values.TryGetValue(LinkedinClientId, out var clientId);
+            values.TryGetValue(LinkedinClientSecret, out var clientSecret);
+            if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret)) return null;
+            return JsonSerializer.Serialize(new { clientId, clientSecret });
         }
 
         if (platform.Equals("DeviantArt", StringComparison.OrdinalIgnoreCase))

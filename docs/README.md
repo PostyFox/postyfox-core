@@ -8,7 +8,7 @@ Documentation for the containerised PostyFox platform (repo root: `src/`, `tests
 | [DECISIONS.md](./DECISIONS.md) | Architecture Decision Records (ADR-001 to ADR-018): the significant choices and their trade-offs. Frontend decisions are in postyfox-frontend's `docs/DECISIONS.md`. |
 | [FOLLOWUPS.md](./FOLLOWUPS.md) | Residual follow-up work. |
 | [../deploy/observability/README.md](../deploy/observability/README.md) | Observability wiring: OTLP → central OpenSearch. |
-| [oauth-connectors.md](./oauth-connectors.md) | OAuth connect flow and operator setup for Tumblr, Instagram, SoFurry, DeviantArt and the Fediverse. |
+| [oauth-connectors.md](./oauth-connectors.md) | OAuth connect flow and operator setup for Bluesky, Tumblr, Instagram, SoFurry, DeviantArt, LinkedIn and the Fediverse. |
 | [DEVELOPMENT.md](./DEVELOPMENT.md) | Running locally, build & test, configuration, ImageSharp licence, localisation. |
 | [../README.md](../README.md) | Project overview and quick start. |
 | [../deploy/README.md](../deploy/README.md) | Deployment: CI/CD flow, dev compose stack, production Helm chart, secret store, Vault. |
