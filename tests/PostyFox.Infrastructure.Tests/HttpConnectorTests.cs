@@ -266,4 +266,113 @@ public class HttpConnectorTests
         Assert.Contains("\"clientId\":\"vault-client\"", json);
         Assert.Contains("\"clientSecret\":\"vault-secret\"", json);
     }
+
+    private static (HttpConnector connector, ISecretsProvider secrets, ServiceProvider provider) WithSecrets(StubHttpHandler handler)
+    {
+        var services = new ServiceCollection();
+        services.AddInMemorySecretsProvider();
+        services.AddScoped<OperationalSecretService>();
+        var provider = services.BuildServiceProvider();
+        var connector = new HttpConnector(
+            "BlueSky",
+            new ConnectorDescriptor("BlueSky", "Bluesky", false, true, true, 300, SupportsOAuth: true),
+            new StubHttpClientFactory(handler),
+            Options.Create(new NodeConnectorsOptions { BaseUrl = "http://node:8090", InternalToken = "tok" }),
+            NullLogger<HttpConnector>.Instance,
+            provider.GetRequiredService<IServiceScopeFactory>());
+        return (connector, provider.GetRequiredService<ISecretsProvider>(), provider);
+    }
+
+    [Fact]
+    public async Task Bluesky_oauth_client_key_is_generated_once_and_signs_ES256()
+    {
+        var services = new ServiceCollection();
+        services.AddInMemorySecretsProvider();
+        services.AddScoped<OperationalSecretService>();
+        await using var provider = services.BuildServiceProvider();
+        var operational = provider.GetRequiredService<OperationalSecretService>();
+
+        var first = await operational.ConnectorCredentialsJsonAsync("BlueSky");
+        var second = await operational.ConnectorCredentialsJsonAsync("BlueSky");
+
+        Assert.NotNull(first);
+        Assert.Equal(first, second);
+        var jwk = JsonDocument.Parse(JsonDocument.Parse(first!).RootElement.GetProperty("privateJwk").GetString()!).RootElement;
+        Assert.Equal("EC", jwk.GetProperty("kty").GetString());
+        Assert.Equal("P-256", jwk.GetProperty("crv").GetString());
+        Assert.Equal("ES256", jwk.GetProperty("alg").GetString());
+        Assert.StartsWith("postyfox-", jwk.GetProperty("kid").GetString());
+        using var ec = System.Security.Cryptography.ECDsa.Create(new System.Security.Cryptography.ECParameters
+        {
+            Curve = System.Security.Cryptography.ECCurve.NamedCurves.nistP256,
+            Q = new System.Security.Cryptography.ECPoint
+            {
+                X = System.Buffers.Text.Base64Url.DecodeFromChars(jwk.GetProperty("x").GetString()),
+                Y = System.Buffers.Text.Base64Url.DecodeFromChars(jwk.GetProperty("y").GetString()),
+            },
+            D = System.Buffers.Text.Base64Url.DecodeFromChars(jwk.GetProperty("d").GetString()),
+        });
+        var data = "postyfox"u8.ToArray();
+        Assert.True(ec.VerifyData(data, ec.SignData(data, System.Security.Cryptography.HashAlgorithmName.SHA256), System.Security.Cryptography.HashAlgorithmName.SHA256));
+        Assert.Contains(await operational.ListAsync(), s => s.Key == OperationalSecretService.BlueskyOAuthClientKey && s.Configured);
+    }
+
+    [Fact]
+    public async Task Deliver_persists_a_secret_refreshed_by_the_connector()
+    {
+        var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"success\":true,\"externalId\":\"x\",\"secretJson\":\"{\\\"Did\\\":\\\"did:plc:a\\\"}\"}");
+        var (connector, secrets, provider) = WithSecrets(handler);
+        await using var _ = provider;
+        var ctx = Ctx();
+
+        var result = await connector.DeliverAsync(ctx, Post());
+
+        Assert.True(result.Success);
+        Assert.Equal("{\"Did\":\"did:plc:a\"}", await secrets.GetSecretAsync(UserConnectorService.SecretName(ctx.ConnectorId, ctx.UserId)));
+    }
+
+    [Fact]
+    public async Task Operations_without_a_refreshed_secret_leave_the_stored_one_alone()
+    {
+        var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"isAuthenticated\":true,\"success\":true}");
+        var (connector, secrets, provider) = WithSecrets(handler);
+        await using var _ = provider;
+        var ctx = Ctx();
+        var name = UserConnectorService.SecretName(ctx.ConnectorId, ctx.UserId);
+        await secrets.SetSecretAsync(name, "original");
+
+        await connector.IsAuthenticatedAsync(ctx);
+        await connector.DeleteRemoteAsync(ctx, "x");
+
+        Assert.Equal("original", await secrets.GetSecretAsync(name));
+    }
+
+    [Fact]
+    public async Task CompleteAuthorization_forwards_the_callback_issuer()
+    {
+        var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"secretJson\":\"{}\"}");
+        var (connector, _, provider) = WithSecrets(handler);
+        await using var __ = provider;
+
+        await connector.CompleteAuthorizationAsync("state", "{}", "code", "https://bsky.social");
+
+        using var payload = JsonDocument.Parse(handler.LastBody!);
+        Assert.Equal("https://bsky.social", payload.RootElement.GetProperty("issuer").GetString());
+        Assert.Equal("code", payload.RootElement.GetProperty("verifier").GetString());
+    }
+
+    [Fact]
+    public async Task OAuth_client_documents_are_fetched_from_connectors_node_as_raw_json()
+    {
+        var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"keys\":[{\"kty\":\"EC\"}]}");
+        var (connector, _, provider) = WithSecrets(handler);
+        await using var __ = provider;
+
+        var json = await connector.GetOAuthClientDocumentAsync("jwks");
+
+        Assert.Equal("{\"keys\":[{\"kty\":\"EC\"}]}", json);
+        Assert.EndsWith("/connectors/BlueSky/oauth/client-document/jwks", handler.LastRequest!.RequestUri!.ToString());
+        using var payload = JsonDocument.Parse(handler.LastBody!);
+        Assert.Contains("\"privateJwk\"", payload.RootElement.GetProperty("operationalSecretJson").GetString());
+    }
 }

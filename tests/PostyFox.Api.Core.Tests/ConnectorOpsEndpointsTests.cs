@@ -259,4 +259,20 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
         Assert.Equal(["auth_token", "ct0", "twid"], x.CookieNames);
         Assert.Equal("https://x.com/", x.SiteUrl);
     }
+
+    [Fact]
+    public async Task Bluesky_oauth_client_documents_are_anonymous_and_limited_to_two_names()
+    {
+        using var isolated = new CustomWebApplicationFactory { DevMode = false };
+        using var client = isolated.CreateClient();
+
+        // No connectors-node in tests: reaching the handler (503, not 401) proves the route is anonymous.
+        var metadata = await client.GetAsync("/api/connectors/oauth/bluesky/client-metadata.json");
+        var jwks = await client.GetAsync("/api/connectors/oauth/bluesky/jwks.json");
+        var other = await client.GetAsync("/api/connectors/oauth/bluesky/secrets.json");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, metadata.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, jwks.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
+    }
 }

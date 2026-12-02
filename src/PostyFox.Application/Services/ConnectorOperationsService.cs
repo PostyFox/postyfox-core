@@ -1,4 +1,7 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Neillans.Adapters.Secrets.Core;
 using PostyFox.Application.Abstractions;
@@ -11,7 +14,7 @@ namespace PostyFox.Application.Services;
 /// Runs connector operations (auth check, target listing, Telegram login) for a user's
 /// configured connector: resolving its config + secret and dispatching to the connector impl.
 /// </summary>
-public sealed class ConnectorOperationsService(
+public sealed partial class ConnectorOperationsService(
     IAppDbContext db,
     ISecretsProvider secrets,
     IConnectorRegistry registry,
@@ -169,7 +172,7 @@ public sealed class ConnectorOperationsService(
     /// verifies it belongs to the current user, exchanges for the access token, and persists it as
     /// the connector's secret. Returns false if the request is unknown/expired or doesn't match.
     /// </summary>
-    public async Task<bool> CompleteOAuthAsync(string userId, string requestToken, string verifier, CancellationToken ct = default)
+    public async Task<bool> CompleteOAuthAsync(string userId, string requestToken, string verifier, string? issuer = null, CancellationToken ct = default)
     {
         var pendingJson = await secrets.GetSecretAsync(PendingKey(requestToken), ct);
         if (pendingJson is null) return false;
@@ -182,7 +185,7 @@ public sealed class ConnectorOperationsService(
         if (!registry.TryGet(uc.ServiceDefinition.Platform, out var connector) || connector is not IOAuthConnector oauth)
             return false;
 
-        var secretJson = await oauth.CompleteAuthorizationAsync(requestToken, pending.RequestTokenSecret, verifier, ct);
+        var secretJson = await oauth.CompleteAuthorizationAsync(requestToken, pending.RequestTokenSecret, verifier, issuer, ct);
         if (secretJson is null) return false;
 
         await secrets.SetSecretAsync(UserConnectorService.SecretName(pending.ConnectorId, userId), secretJson, ct);
@@ -190,7 +193,13 @@ public sealed class ConnectorOperationsService(
         return true;
     }
 
-    private static string PendingKey(string requestToken) => $"oauth-pending-{requestToken}";
+    // Some secret stores (Azure Key Vault) allow only letters, digits and '-' in names. UUID tokens
+    // pass through unchanged; others (atproto's base64url state) are hashed into a safe name.
+    private static string PendingKey(string requestToken) =>
+        $"oauth-pending-{(SafeSecretName().IsMatch(requestToken) ? requestToken : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(requestToken))))}";
+
+    [GeneratedRegex("^[A-Za-z0-9-]+$")]
+    private static partial Regex SafeSecretName();
 
     private sealed record PendingOAuth(string UserId, Guid ConnectorId, string RequestTokenSecret);
 

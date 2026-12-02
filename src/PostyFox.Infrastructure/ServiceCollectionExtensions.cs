@@ -37,6 +37,36 @@ public static class ServiceCollectionExtensions
         } }
         """;
 
+    // Per-post Bluesky choices. Languages also exists on the connector config as the default; post
+    // options are applied over config at delivery, so a value here wins (see DeliverTargetHandler).
+    private const string BlueskyPostOptionsSchema = """
+        { "Languages": {
+            "label": "Languages",
+            "placeholder": "Connector default",
+            "help": "Up to three language codes, e.g. en or pt-BR. Bluesky uses them for feeds and translation.",
+            "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*( *, *[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*){0,2}$",
+            "message": "Enter up to three language codes separated by commas, e.g. en, pt-BR."
+          },
+          "Replies": {
+            "label": "Who can reply",
+            "placeholder": "Everyone (default)",
+            "options": [
+              {"value":"nobody","label":"Nobody"},
+              {"value":"mentioned","label":"Mentioned users"},
+              {"value":"following","label":"People you follow"},
+              {"value":"followers","label":"Your followers"},
+              {"value":"mentioned,following","label":"Mentioned users and people you follow"}
+            ]
+          },
+          "Quotes": {
+            "label": "Quote posts",
+            "placeholder": "Allowed (default)",
+            "options": [
+              {"value":"disabled","label":"Disabled"}
+            ]
+          } }
+        """;
+
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration config)
     {
         services.Configure<S3Options>(config.GetSection(S3Options.SectionName));
@@ -100,10 +130,13 @@ public static class ServiceCollectionExtensions
                 MaxContentLength: 300,
                 SupportsRating: true,
                 SupportsTags: false,
+                // atproto OAuth (confidential client); app passwords still work as a fallback.
+                SupportsOAuth: true,
                 // Bluesky's atproto agent supports both natively: see HttpConnector's IRepostConnector/
                 // IDeleteConnector implementation and bluesky.ts in connectors-node.
                 SupportsRepost: true,
-                SupportsDelete: true),
+                SupportsDelete: true,
+                PostOptionsSchema: BlueskyPostOptionsSchema),
             sp.GetRequiredService<IHttpClientFactory>(),
             sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<NodeConnectorsOptions>>(),
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<HttpConnector>>(),

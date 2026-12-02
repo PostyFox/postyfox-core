@@ -1,7 +1,7 @@
 # OAuth "connect" flow for connectors
 
 Some platforms let a user connect by clicking a button and authorising in the provider's UI, rather
-than pasting API tokens. Today this covers **Tumblr** (OAuth 1.0a), **Instagram** (OAuth2, Business
+than pasting API tokens. Today this covers **Bluesky** (atproto OAuth), **Tumblr** (OAuth 1.0a), **Instagram** (OAuth2, Business
 Login for Instagram), **SoFurry** and **DeviantArt** (OAuth2 with PKCE) and the **Fediverse** platforms (Mastodon, Pleroma, Akkoma, Friendica,
 Iceshrimp, GoToSocial, Hometown and Pixelfed), all served by one generic megalodon connector that
 auto-detects the instance's software (nodeinfo → SNS) and runs whichever authorisation the instance
@@ -190,6 +190,47 @@ must reconnect.
 **Terms acceptance.** `/stash/publish` can fail with "Must accept DA submission policy" or "Must
 accept DA terms of service". The current API spec has no field to accept them, so PostyFox sends
 none and surfaces the error; the user resolves it on DeviantArt.
+
+## Operator setup (Bluesky)
+
+Bluesky uses atproto OAuth (see <https://atproto.com/specs/oauth>) as a **confidential client**:
+pushed authorisation requests, PKCE, DPoP-bound tokens, and client assertions signed with PostyFox's
+own key. A public client would be simpler, but atproto caps public-client sessions at two weeks,
+which would force every user to reconnect fortnightly.
+
+**Nothing to register.** atproto has no app registry: the `client_id` is the URL of PostyFox's client
+metadata, which authorisation servers fetch themselves. What the deployment needs:
+
+1. **An https public base URL with no port** (`PUBLIC_BASE_URL` / `OAuth__CallbackBaseUrl`, already
+   set for the other OAuth connectors). connectors-node reads it as `PUBLIC_BASE_URL`. A plain-http
+   local stack can't use Bluesky OAuth; app passwords still work there.
+2. **The two public documents reachable without a session.** core-api serves
+   `/api/connectors/oauth/bluesky/client-metadata.json` and `/api/connectors/oauth/bluesky/jwks.json`;
+   oauth2-proxy's skip-auth routes must include them (they do in the shipped Helm values, server
+   compose and `oauth2-proxy.cfg`), and the proxy must be restarted when the list changes.
+3. **The signing key**, `BlueskyOAuthClientKey`, is generated automatically the first time it is
+   needed and kept in the operational secret store. It appears on the **Administration** page.
+   Replacing or deleting it invalidates every Bluesky OAuth connection: sessions are bound to the key
+   that started them, so every user must reconnect.
+
+**Scopes.** Granular permissions rather than `transition:generic`: create and delete posts, create
+reposts, threadgates and postgates, upload images and video, and a service-auth token for
+`com.atproto.repo.uploadBlob` on any PDS (Bluesky's video service uploads through it). See
+`BLUESKY_OAUTH_SCOPE` in `bluesky-oauth.ts`.
+
+**Callback.** The redirect carries `state`, `code` and `iss`; the callback route forwards `iss`, which
+atproto requires the client to check against the expected authorisation server. The pending request
+is keyed by the client library's state value, hashed into the secret name because base64url isn't
+valid in every secret store.
+
+**Token lifetime.** Access tokens are short-lived (minutes) and refresh tokens single-use. The secret
+stores the DPoP key and token set with `ExpiresAt` set to the access token's expiry, so core refreshes
+before use and the sweeper keeps the session alive. A refresh during any other operation returns the
+replacement secret, which `HttpConnector` persists. Concurrent refreshes are serialised in
+connectors-node, which therefore must stay a single replica (it already is, for FurAffinity).
+
+**App passwords** remain as a fallback: the secure schema still offers an optional app password, and a
+connector whose secret holds one logs in with it as before.
 
 ## Operator setup (Iceshrimp / Fediverse)
 
