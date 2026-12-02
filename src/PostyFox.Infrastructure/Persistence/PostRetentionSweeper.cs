@@ -9,7 +9,7 @@ namespace PostyFox.Infrastructure.Persistence;
 
 /// <summary>
 /// Periodically runs <see cref="PostRetentionService"/> to hard-delete posts past the retention
-/// window. Hosted in the posting worker. Disabled when <see cref="RetentionOptions.Enabled"/> is false.
+/// window, then <see cref="OrphanStorageService"/> for stored objects nothing needs. Hosted in the posting worker. Disabled when <see cref="RetentionOptions.Enabled"/> is false.
 /// </summary>
 public sealed class PostRetentionSweeper(
     IServiceScopeFactory scopeFactory,
@@ -44,6 +44,9 @@ public sealed class PostRetentionSweeper(
                     var service = scope.ServiceProvider.GetRequiredService<PostRetentionService>();
                     deleted = await service.PurgeAsync(stoppingToken);
                 } while (deleted >= _options.SweepBatchSize && !stoppingToken.IsCancellationRequested);
+
+                using var storageScope = scopeFactory.CreateScope();
+                await storageScope.ServiceProvider.GetRequiredService<OrphanStorageService>().PurgeAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

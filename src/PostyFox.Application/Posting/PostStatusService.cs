@@ -38,7 +38,13 @@ public sealed class PostStatusService(IAppDbContext db, IClock clock, IOptions<R
                     .ToList()))
             .ToList();
 
-        return new PostStatusDto(post.Id, post.RootStatus, targets);
+        var followUps = (await db.PostFollowUps.AsNoTracking().Where(f => f.ParentPostId == postId).ToListAsync(ct))
+            .OrderBy(f => f.CreatedAt)
+            .Select(f => new PostFollowUpDto(
+                f.Id, Json.Deserialize<SequenceStep>(f.StepJson)!, f.Status, f.NextRunAt, f.RunCount, f.LastPostId, f.Error))
+            .ToList();
+
+        return new PostStatusDto(post.Id, post.RootStatus, targets, post.ParentPostId, followUps);
     }
 
     /// <summary>
@@ -70,7 +76,8 @@ public sealed class PostStatusService(IAppDbContext db, IClock clock, IOptions<R
                 Json.Deserialize<Dictionary<Guid, IReadOnlyDictionary<string, string>>>(post.DraftTargetOptionsJson ?? "{}") ?? new(),
                 Json.Deserialize<Dictionary<Guid, bool>>(post.DraftTargetIncludeTagsJson ?? "{}") ?? new(),
                 Json.Deserialize<Dictionary<Guid, ContentRating>>(post.DraftTargetRatingJson ?? "{}") ?? new(),
-                Json.Deserialize<Dictionary<Guid, IReadOnlyList<AutomationRequest>>>(post.DraftTargetAutomationsJson ?? "{}") ?? new());
+                Json.Deserialize<Dictionary<Guid, IReadOnlyList<AutomationRequest>>>(post.DraftTargetAutomationsJson ?? "{}") ?? new(),
+                post.DraftSequenceId);
 
         // "Post again" must re-tick the exact same destination the post was originally sent to, not
         // just its connector: for a multi-target platform (Telegram) that means resolving each
@@ -126,17 +133,18 @@ public sealed class PostStatusService(IAppDbContext db, IClock clock, IOptions<R
             // Every rule here is one the post was actually created with (issue #323), so "post again"
             // re-seeds it as an explicit choice rather than silently dropping it.
             post.Targets
-                .Where(t => t.ConnectorId.HasValue && t.Automations.Count > 0)
+                .Where(t => t.ConnectorId.HasValue && t.Automations.Any(a => a.DelayHours > 0))
                 .Select(t => (SelectionId: SelectionId(t),
                     Requests: (IReadOnlyList<AutomationRequest>)t.Automations
+                        .Where(a => a.DelayHours > 0) // zero: queued by a follow-up, not chosen by the author
                         .Select(a => new AutomationRequest(a.Action, a.DelayHours)).ToList()))
                 .GroupBy(x => x.SelectionId)
                 .ToDictionary(g => g.Key, g => g.First().Requests));
     }
 
     /// <summary>
-    /// Lists a user's posts, newest first. Always bounded by the retention window so the view never
-    /// promises rows the sweeper has already purged. <paramref name="activeOnly"/> narrows to
+    /// Lists a user's posts, newest first. Bounded by the retention window, apart from the
+    /// unfinished posts the sweeper also keeps. <paramref name="activeOnly"/> narrows to
     /// in-flight posts (the "what's processing right now" view).
     /// </summary>
     public async Task<IReadOnlyList<PostSummaryDto>> ListAsync(
@@ -164,6 +172,7 @@ public sealed class PostStatusService(IAppDbContext db, IClock clock, IOptions<R
                 p.CreatedAt,
                 p.UpdatedAt,
                 p.PostAt,
+                HasActiveFollowUps = db.PostFollowUps.Any(f => f.ParentPostId == p.Id && f.Status == FollowUpStatus.Active),
                 Targets = p.Targets.Select(t => new
                 {
                     t.Platform,
@@ -175,7 +184,7 @@ public sealed class PostStatusService(IAppDbContext db, IClock clock, IOptions<R
                 }).ToList()
             })
             .ToListAsync(ct))
-            .Where(p => p.CreatedAt >= cutoff)
+            .Where(p => p.CreatedAt >= cutoff || p.HasActiveFollowUps || ActiveStatuses.Contains(p.RootStatus))
             .OrderByDescending(p => p.CreatedAt)
             .Take(limit);
 

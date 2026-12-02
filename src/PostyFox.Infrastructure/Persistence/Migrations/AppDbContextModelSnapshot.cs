@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261202094535_AddUserConnectorCredentialSource";
+    public override string LastMigrationId => "20261202152702_AddPostSequences";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -285,6 +285,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<Guid?>("DraftSequenceId")
+                    .HasColumnType("uuid");
+
                 b.Property<string>("DraftTargetAutomationsJson")
                     .HasColumnType("text");
 
@@ -307,6 +310,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("MediaManifestJson")
                     .IsRequired()
                     .HasColumnType("text");
+
+                b.Property<Guid?>("ParentPostId")
+                    .HasColumnType("uuid");
 
                 b.Property<DateTimeOffset?>("PostAt")
                     .HasColumnType("timestamp with time zone");
@@ -340,9 +346,53 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("ParentPostId");
+
                 b.HasIndex("UserId");
 
                 b.ToTable("posts");
+            });
+
+        modelBuilder.Entity("PostyFox.Domain.Entities.PostFollowUp", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Error")
+                    .HasColumnType("text");
+
+                b.Property<Guid?>("LastPostId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("NextRunAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("ParentPostId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("RunCount")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.Property<string>("StepJson")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ParentPostId");
+
+                b.HasIndex("Status");
+
+                b.ToTable("post_follow_ups");
             });
 
         modelBuilder.Entity("PostyFox.Domain.Entities.PostTarget", b =>
@@ -460,6 +510,37 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("PostTargetId");
 
                 b.ToTable("post_target_automations");
+            });
+
+        modelBuilder.Entity("PostyFox.Domain.Entities.Sequence", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("StepsJson")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("UserId")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("UserId");
+
+                b.ToTable("sequences");
             });
 
         modelBuilder.Entity("PostyFox.Domain.Entities.ServiceDefinition", b =>
@@ -740,6 +821,25 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Connector");
+            });
+
+        modelBuilder.Entity("PostyFox.Domain.Entities.Post", b =>
+            {
+                b.HasOne("PostyFox.Domain.Entities.Post", null)
+                    .WithMany()
+                    .HasForeignKey("ParentPostId")
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
+
+        modelBuilder.Entity("PostyFox.Domain.Entities.PostFollowUp", b =>
+            {
+                b.HasOne("PostyFox.Domain.Entities.Post", "ParentPost")
+                    .WithMany()
+                    .HasForeignKey("ParentPostId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("ParentPost");
             });
 
         modelBuilder.Entity("PostyFox.Domain.Entities.PostTarget", b =>

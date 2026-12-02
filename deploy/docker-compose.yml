@@ -16,6 +16,10 @@ x-dotnet-env: &dotnet-env
   ObjectStore__SecretKey: "rustfsadmin"
   ObjectStore__Bucket: "postyfox"
   ObjectStore__TelegramBucket: "postyfox-telegram"
+  # See "Data retention and storage cleanup" in deploy/README.md. RETENTION_ORPHAN_DAYS=0 disables the orphan sweep.
+  Retention__PostRetentionDays: "${RETENTION_POST_DAYS:-30}"
+  Retention__FollowUpParentRetentionDays: "${RETENTION_FOLLOW_UP_PARENT_DAYS:-180}"
+  Retention__OrphanDays: "${RETENTION_ORPHAN_DAYS:-30}"
   RabbitMq__Host: "rabbitmq"
   RabbitMq__User: "guest"
   RabbitMq__Password: "guest"

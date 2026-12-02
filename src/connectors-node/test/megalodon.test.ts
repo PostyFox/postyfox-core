@@ -69,6 +69,9 @@ function fakeClient(over: Partial<MegalodonClientLike> = {}): MegalodonClientLik
     async reblogStatus() {
       return { data: { id: "43", url: "https://shrimp.example/notes/43" } };
     },
+    async unreblogStatus() {
+      return undefined;
+    },
     async deleteStatus() {
       return undefined;
     },
@@ -539,6 +542,24 @@ test("megalodon deliver fails when the access token is missing", async () => {
   const result = await build(fakeClient()).deliver(badCtx, post);
   assert.equal(result.success, false);
   assert.ok(result.error?.includes("access token"));
+});
+
+test("megalodon repost undoes an earlier boost first and ignores there being none", async () => {
+  const calls: string[] = [];
+  const client = fakeClient({
+    async unreblogStatus(id) {
+      calls.push(`undo ${id}`);
+      throw new Error("not reblogged");
+    },
+    async reblogStatus(id) {
+      calls.push(`boost ${id}`);
+      return { data: { id: "43" } };
+    },
+  });
+  const result = await build(client).repost!(ctx, "42");
+
+  assert.equal(result.success, true);
+  assert.deepEqual(calls, ["undo 42", "boost 42"]);
 });
 
 test("megalodon repost reblogs the given status id and returns the reblog's id + url", async () => {

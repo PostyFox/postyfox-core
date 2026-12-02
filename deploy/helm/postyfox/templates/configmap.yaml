@@ -36,6 +36,9 @@ data:
   OAuth__CallbackBaseUrl: {{ .Values.config.oauthCallbackBaseUrl | quote }}
   RateLimit__Enabled: {{ .Values.config.rateLimit.enabled | quote }}
   RateLimit__RequestsPerMinute: {{ .Values.config.rateLimit.requestsPerMinute | quote }}
+  Retention__PostRetentionDays: {{ .Values.config.retention.postDays | quote }}
+  Retention__FollowUpParentRetentionDays: {{ .Values.config.retention.followUpParentDays | quote }}
+  Retention__OrphanDays: {{ .Values.config.retention.orphanDays | quote }}
   Pipeline__MaxDeliveryAttempts: {{ .Values.config.pipeline.maxDeliveryAttempts | quote }}
   Pipeline__RetryBaseSeconds: {{ .Values.config.pipeline.retryBaseSeconds | quote }}
   # Reported by GET /api/media/limits so the frontend can reject an oversized file before

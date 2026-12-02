@@ -67,6 +67,7 @@ app.MapServiceEndpoints();
 app.MapTemplateEndpoints();
 app.MapTagPresetEndpoints();
 app.MapTextTemplateEndpoints();
+app.MapSequenceEndpoints();
 app.MapTriggerEndpoints();
 app.MapMediaEndpoints();
 

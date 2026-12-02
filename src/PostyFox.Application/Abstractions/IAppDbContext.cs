@@ -23,6 +23,8 @@ public interface IAppDbContext
     DbSet<Post> Posts { get; }
     DbSet<PostTarget> PostTargets { get; }
     DbSet<PostTargetAutomation> PostTargetAutomations { get; }
+    DbSet<Sequence> Sequences { get; }
+    DbSet<PostFollowUp> PostFollowUps { get; }
     DbSet<WebhookDedupe> WebhookDedupes { get; }
     DbSet<AccountInvite> AccountInvites { get; }
     DbSet<AccountMember> AccountMembers { get; }

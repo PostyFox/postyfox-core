@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using PostyFox.Application.Abstractions;
 using PostyFox.Application.Connectors;
 using PostyFox.Application.Messaging;
+using PostyFox.Domain.Entities;
 using PostyFox.Domain.Enums;
 
 namespace PostyFox.Application.Posting;
@@ -38,6 +39,9 @@ public sealed class GenerateTargetHandler(
         var variables = Json.Deserialize<Dictionary<string, string>>(post.VariablesJson) ?? new();
         variables.TryAdd("title", post.Title);
         variables.TryAdd("description", post.Description);
+
+        foreach (var (name, url) in await ResolveParentLinksAsync(post.ParentPostId, target, ct))
+            variables[name] = url;
 
         var tags = Json.Deserialize<List<string>>(post.TagsJson) ?? [];
         var media = Json.Deserialize<List<MediaRef>>(post.MediaManifestJson) ?? [];
@@ -110,6 +114,24 @@ public sealed class GenerateTargetHandler(
                 : t.DefaultValue;
         }
         return resolved;
+    }
+
+    /// <summary>
+    /// The parent post's delivered links (issue #36) as <c>parent_post_platform</c>. Where the parent
+    /// went to several destinations on one platform, the one this target also posts to wins.
+    /// </summary>
+    private async Task<Dictionary<string, string>> ResolveParentLinksAsync(Guid? parentPostId, PostTarget target, CancellationToken ct)
+    {
+        if (parentPostId is null) return new();
+        var delivered = await db.PostTargets.AsNoTracking()
+            .Where(t => t.PostId == parentPostId && t.Status == TargetStatus.Delivered && t.ExternalUrl != null)
+            .ToListAsync(ct);
+        return delivered
+            .GroupBy(t => $"parent_post_{t.Platform.ToLowerInvariant()}")
+            .ToDictionary(g => g.Key, g => g
+                .OrderByDescending(t => t.ConnectorId == target.ConnectorId && t.TargetId == target.TargetId)
+                .ThenByDescending(t => t.ConnectorId == target.ConnectorId)
+                .First().ExternalUrl!);
     }
 
     private async Task UpdateRootStatusAsync(Guid postId, CancellationToken ct)

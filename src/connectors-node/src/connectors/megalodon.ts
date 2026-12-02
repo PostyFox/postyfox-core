@@ -75,6 +75,7 @@ export interface MegalodonClientLike {
     data: MegalodonInstance;
   }>;
   reblogStatus(id: string): Promise<{ data: { id?: string; url?: string | null; uri?: string | null } }>;
+  unreblogStatus(id: string): Promise<unknown>;
   deleteStatus(id: string): Promise<unknown>;
 }
 
@@ -442,6 +443,9 @@ export class MegalodonConnector implements Connector {
     try {
       const { instanceUrl, token, sns } = this.parse(ctx);
       const client = this.clientFactory(sns, instanceUrl, token);
+      // A repeated boost is ignored while the earlier one stands. There usually isn't one, which some
+      // servers report as an error.
+      await client.unreblogStatus(externalId).catch(() => undefined);
       const result = await client.reblogStatus(externalId);
       const reblogId = result.data.id !== undefined ? String(result.data.id) : undefined;
       const reblogUrl = result.data.url ?? result.data.uri ?? undefined;

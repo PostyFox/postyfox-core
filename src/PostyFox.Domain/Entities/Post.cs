@@ -47,5 +47,11 @@ public class Post
     /// <summary>The draft's per-target automation requests (see <see cref="PostTargetAutomation"/>), keyed by the same raw selection id as <see cref="DraftTargetsJson"/>.</summary>
     public string? DraftTargetAutomationsJson { get; set; }
 
+    /// <summary>The sequence (issue #36) to attach when this draft is published.</summary>
+    public Guid? DraftSequenceId { get; set; }
+
+    /// <summary>The post this one follows up (issue #36); its delivered links are available as <c>{parent_post_platform}</c>.</summary>
+    public Guid? ParentPostId { get; set; }
+
     public List<PostTarget> Targets { get; set; } = new();
 }

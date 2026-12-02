@@ -84,3 +84,25 @@ public enum InviteStatus
     /// <summary>Revoked by the inviting owner before it was accepted.</summary>
     Revoked = 2
 }
+
+/// <summary>What a follow-up step does (issue #36).</summary>
+public enum SequenceStepAction
+{
+    /// <summary>Create a new post.</summary>
+    Post = 0,
+    /// <summary>Repost the parent on every target that supports it.</summary>
+    Repost = 1
+}
+
+/// <summary>Lifecycle of a <see cref="Entities.PostFollowUp"/>.</summary>
+public enum FollowUpStatus
+{
+    /// <summary>Waiting for its parent to deliver, or for its next run.</summary>
+    Active = 0,
+    /// <summary>No more runs to come.</summary>
+    Done = 1,
+    /// <summary>Its only run failed.</summary>
+    Failed = 2,
+    /// <summary>Stopped by the user, or its parent never delivered.</summary>
+    Cancelled = 3
+}

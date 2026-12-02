@@ -97,7 +97,7 @@ public sealed class WTelegramGateway(
             if (media.Count == 0)
             {
                 var message = await client.SendMessageAsync(peer, text, entities: entities);
-                return DeliveryResult.Ok(message.id.ToString());
+                return DeliveryResult.Ok(message.id.ToString(), MessageLink(chat, message.id));
             }
 
             var content = await mediaResolver.ResolveAsync(media, mediaSpec, ct);
@@ -114,7 +114,7 @@ public sealed class WTelegramGateway(
                 // instead of a photo. Build the InputMedia ourselves instead, exactly as the album
                 // path below already (correctly) does.
                 var msg = await client.SendMessageAsync(peer, text, ToInputMedia(content[0], file), entities: entities);
-                return DeliveryResult.Ok(msg.id.ToString());
+                return DeliveryResult.Ok(msg.id.ToString(), MessageLink(chat, msg.id));
             }
 
             // Multiple media → a single grouped album; caption/formatting on the album.
@@ -126,7 +126,9 @@ public sealed class WTelegramGateway(
                 album.Add(ToInputMedia(m, file));
             }
             var messages = await client.SendAlbumAsync(peer, album, text, entities: entities);
-            return DeliveryResult.Ok(messages.FirstOrDefault()?.id.ToString());
+            return DeliveryResult.Ok(
+                messages.FirstOrDefault()?.id.ToString(),
+                messages.FirstOrDefault() is { } first ? MessageLink(chat, first.id) : null);
         }
         catch (Exception ex)
         {
@@ -134,6 +136,16 @@ public sealed class WTelegramGateway(
             return DeliveryResult.Fail(ex.Message);
         }
     }
+
+    /// <summary>
+    /// The t.me link to a message (https://core.telegram.org/api/links#message-links): public for a chat
+    /// with a username, otherwise members-only. Basic groups have no message links.
+    /// </summary>
+    internal static string? MessageLink(ChatBase chat, int messageId) => chat is not Channel channel
+        ? null
+        : string.IsNullOrEmpty(channel.MainUsername)
+            ? $"https://t.me/c/{channel.id}/{messageId}"
+            : $"https://t.me/{channel.MainUsername}/{messageId}";
 
     /// <summary>
     /// A photo for images, a playable video when the item was probed as video, otherwise a plain

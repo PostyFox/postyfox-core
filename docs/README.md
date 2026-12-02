@@ -75,6 +75,7 @@ Webhooks are authenticated by per-source signature instead.
 | GET/PUT/DELETE | `/api/templates[/{id}]` | Posting template CRUD |
 | GET/PUT/DELETE | `/api/text-templates[/{id}]` | Text template CRUD |
 | GET/PUT/DELETE | `/api/tag-presets[/{id}]` | Tag preset CRUD |
+| GET/PUT/DELETE | `/api/sequences[/{id}]` | Follow-up sequence CRUD |
 | POST/GET/DELETE | `/api/triggers[/{id}]` | External-trigger registration |
 
 ### post-api
@@ -88,11 +89,13 @@ Webhooks are authenticated by per-source signature instead.
 | GET | `/api/posts/{id}/content` | Authored content as-is (loads a draft back into the compose form) |
 | PUT | `/api/posts/{id}` | Update a draft; 409 once published |
 | POST | `/api/posts/{id}/publish` | Publish a draft |
-| POST | `/api/posts/{id}/duplicate` | Content of a post for "post again" (media copied to fresh blobs); does not create a post |
+| POST | `/api/posts/{id}/duplicate` | Content of a post for "post again" (media copied to fresh blobs); does not create a post; 409 if any media is no longer stored |
 | POST | `/api/posts/{id}/cancel` | Cancel not-yet-sent targets (204; 409 if nothing left to cancel) |
 | DELETE | `/api/posts/{id}` | Permanently delete a post + its stored payload/media (204) |
-| DELETE | `/api/posts/history` | Delete every terminal post; drafts and in-flight posts are kept |
+| DELETE | `/api/posts/history` | Delete every terminal post; drafts, in-flight posts and posts with active follow-ups are kept |
 | DELETE | `/api/posts/{postId}/automations/{automationId}` | Cancel a pending repost/delete automation (409 if already run) |
+| POST | `/api/posts/{id}/follow-ups` | Attach a sequence or a single follow-up step to a submitted post |
+| DELETE | `/api/posts/{postId}/follow-ups/{followUpId}` | Stop a follow-up (409 if already finished) |
 | POST | `/api/webhooks/{sourceType}` | Inbound signed trigger webhook (anonymous; signature-verified) |
 
 ### connectors-node (internal, `X-Internal-Token`)
