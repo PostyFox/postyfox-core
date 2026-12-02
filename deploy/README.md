@@ -324,6 +324,12 @@ The built-in `roles` client scope must be assigned with **Full scope allowed**, 
 assigning the role to a user is insufficient if the client does not emit it. Sign out and back in
 after changing role assignments or mappers so oauth2-proxy receives a new ID token.
 
+Signing out clears the oauth2-proxy session, then oauth2-proxy calls `backend_logout_url` to end the
+Keycloak session; without it the next request signs straight back in. Compose sets it from the
+`KEYCLOAK_*` values. In Helm set `oauth2Proxy.backendLogoutUrl` to the provider's logout endpoint as
+reached from the pod, keeping `?id_token_hint={id_token}` (oauth2-proxy fills in `{id_token}`). Set it
+to `""` for a provider with no equivalent.
+
 oauth2-proxy uses the bundled internal Redis service for server-side sessions. This keeps the
 ID/access/refresh tokens out of browser cookies, which otherwise exceed the 4 KB cookie limit once
 Keycloak role claims are present. Deployed stacks require a URL-safe
