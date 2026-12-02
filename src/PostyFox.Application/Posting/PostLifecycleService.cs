@@ -79,7 +79,7 @@ public sealed class PostLifecycleService(IAppDbContext db, PostPayloadCleaner pa
 
     /// <summary>
     /// Hard-deletes every one of the user's terminal (history) posts in one go: everything that isn't
-    /// still in flight (<see cref="PostStatusService.ActiveStatuses"/>) and isn't a draft. Drafts and
+    /// still in flight (<see cref="PostStatusService.ActiveStatuses"/>) and isn't a draft or the parent of active follow-ups. Drafts and
     /// active posts are left untouched — this is "clear my history", not "delete everything". Returns
     /// the number of posts removed.
     /// </summary>
@@ -89,7 +89,8 @@ public sealed class PostLifecycleService(IAppDbContext db, PostPayloadCleaner pa
             .Include(p => p.Targets)
             .Where(p => p.UserId == userId
                 && p.RootStatus != PostRootStatus.Draft
-                && !PostStatusService.ActiveStatuses.Contains(p.RootStatus))
+                && !PostStatusService.ActiveStatuses.Contains(p.RootStatus)
+                && !db.PostFollowUps.Any(f => f.ParentPostId == p.Id && f.Status == FollowUpStatus.Active))
             .ToListAsync(ct);
         if (posts.Count == 0) return 0;
 

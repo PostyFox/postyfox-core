@@ -27,6 +27,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<TemplateService>();
         services.AddScoped<TagPresetService>();
         services.AddScoped<TextTemplateService>();
+        services.AddScoped<SequenceService>();
         services.AddScoped<UserConnectorService>();
         services.AddScoped<ConnectorOperationsService>();
         services.AddScoped<ConnectorDestinationService>();
@@ -38,9 +39,11 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PostLifecycleService>();
         services.AddScoped<PostDuplicationService>();
         services.AddScoped<PostTargetAutomationService>();
+        services.AddScoped<PostFollowUpService>();
         services.AddScoped<MediaCopier>();
         services.AddScoped<PostPayloadCleaner>();
         services.AddScoped<PostRetentionService>();
+        services.AddScoped<OrphanStorageService>();
         services.AddScoped<ConnectorTokenRefreshService>();
 
         services.AddSingleton<Triggers.ITriggerSource, Triggers.GenericHmacTriggerSource>();

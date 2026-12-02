@@ -70,6 +70,12 @@ config:
   rateLimit:
     enabled: "true"
     requestsPerMinute: "300"
+  # Data retention, in days. See "Data retention and storage cleanup" in deploy/README.md.
+  retention:
+    postDays: 30
+    followUpParentDays: 180
+    # Unreferenced stored files. 0 disables the orphan sweep (do this before a database restore).
+    orphanDays: 30
   pipeline:
     maxDeliveryAttempts: "5"
     retryBaseSeconds: "60"

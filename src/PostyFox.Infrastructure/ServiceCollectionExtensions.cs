@@ -547,6 +547,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PostSchedulerService>();
         services.AddHostedService<PostSchedulerSweeper>();
         services.AddHostedService<PostAutomationSweeper>();
+        services.AddHostedService<PostFollowUpSweeper>();
         return services;
     }
 }

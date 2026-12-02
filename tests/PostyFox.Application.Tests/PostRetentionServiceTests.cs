@@ -26,6 +26,7 @@ public class PostRetentionServiceTests
             Id = Guid.NewGuid(),
             UserId = userId,
             Title = "t",
+            RootStatus = PostRootStatus.Delivered,
             CreatedAt = createdAt,
             UpdatedAt = createdAt,
             MediaManifestJson = Json.Serialize(media),
@@ -39,6 +40,50 @@ public class PostRetentionServiceTests
         store.Text[$"post/{post.Id}/description-html"] = "<p>d</p>";
         store.Text[$"{media[0].container}/{media[0].key}"] = "bytes";
         return post;
+    }
+
+    [Fact]
+    public async Task Purge_keeps_scheduled_posts_until_the_window_after_their_schedule()
+    {
+        using var db = TestDbContext.Create();
+        var store = new FakeObjectStore();
+        async Task<Post> Queued(DateTimeOffset? postAt)
+        {
+            var post = await SeedPostAsync(db, store, Now.AddDays(-100));
+            post.RootStatus = PostRootStatus.Queued;
+            post.PostAt = postAt;
+            return post;
+        }
+        var upcoming = await Queued(Now.AddDays(10));
+        var late = await Queued(Now.AddDays(-29));
+        await Queued(Now.AddDays(-31)); // stuck
+        await Queued(null);             // stuck
+        await db.SaveChangesAsync();
+
+        Assert.Equal(2, await New(db, store).PurgeAsync());
+        Assert.Equal(new[] { upcoming.Id, late.Id }.Order(), db.Posts.Select(p => p.Id).ToList().Order());
+    }
+
+    [Fact]
+    public async Task Purge_keeps_parents_of_active_follow_ups_until_their_own_limit()
+    {
+        using var db = TestDbContext.Create();
+        var store = new FakeObjectStore();
+        async Task<Post> Parent(int ageDays, FollowUpStatus status = FollowUpStatus.Active, DateTimeOffset? postAt = null)
+        {
+            var post = await SeedPostAsync(db, store, Now.AddDays(-ageDays));
+            post.PostAt = postAt;
+            db.PostFollowUps.Add(new PostFollowUp { Id = Guid.NewGuid(), ParentPostId = post.Id, Status = status });
+            return post;
+        }
+        var recent = await Parent(179);
+        var scheduledLater = await Parent(200, postAt: Now.AddDays(-20));
+        await Parent(181);
+        await Parent(31, FollowUpStatus.Done);
+        await db.SaveChangesAsync();
+
+        Assert.Equal(2, await New(db, store).PurgeAsync());
+        Assert.Equal(new[] { recent.Id, scheduledLater.Id }.Order(), db.Posts.Select(p => p.Id).ToList().Order());
     }
 
     [Fact]

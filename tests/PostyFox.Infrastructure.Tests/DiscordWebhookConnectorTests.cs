@@ -28,6 +28,27 @@ public class DiscordWebhookConnectorTests
     }
 
     [Fact]
+    public async Task Deliver_builds_the_message_link_from_the_webhooks_guild()
+    {
+        // The same stub body answers both the message POST and the webhook GET.
+        var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"id\":\"999\",\"channel_id\":\"22\",\"guild_id\":\"11\"}");
+        var result = await New(handler).DeliverAsync(Context("{\"Webhook\":\"http://discord/wh?thread_id=5\"}"), Post());
+
+        Assert.Equal("https://discord.com/channels/11/22/999", result.ExternalUrl);
+        Assert.Equal("http://discord/wh", handler.LastRequest!.RequestUri!.ToString());
+    }
+
+    [Fact]
+    public async Task Deliver_succeeds_without_a_link_when_the_guild_cannot_be_read()
+    {
+        var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"id\":\"999\",\"channel_id\":\"22\"}");
+        var result = await New(handler).DeliverAsync(Context("{\"Webhook\":\"http://discord/wh\"}"), Post());
+
+        Assert.True(result.Success);
+        Assert.Null(result.ExternalUrl);
+    }
+
+    [Fact]
     public async Task Deliver_returns_failure_on_http_error()
     {
         var handler = new StubHttpHandler(HttpStatusCode.BadRequest, "nope");

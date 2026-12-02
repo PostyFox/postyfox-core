@@ -38,6 +38,7 @@ export interface BlueskyAgentLike {
   ): Promise<{ data: { blob: BlueskyBlobRef } }>;
   post(record: BlueskyPostRecord): Promise<{ uri: string; cid: string }>;
   repost(uri: string, cid: string): Promise<{ uri: string; cid: string }>;
+  deleteRepost(repostUri: string): Promise<void>;
   deletePost(postUri: string): Promise<void>;
   /** Set once logged in: the account and its PDS, which a video upload is authorised against. */
   readonly session?: { did: string };
@@ -48,6 +49,9 @@ export interface BlueskyAgentLike {
         getServiceAuth(params: { aud: string; lxm: string; exp: number }): Promise<{ data: { token: string } }>;
       };
       repo?: {
+        listRecords?(params: { repo: string; collection: string; limit: number; cursor?: string }): Promise<{
+          data: { cursor?: string; records: { uri: string; value: Record<string, unknown> }[] };
+        }>;
         applyWrites(input: {
           repo: string;
           writes: { $type: string; collection: string; rkey: string; value: Record<string, unknown> }[];
@@ -320,11 +324,29 @@ export class BlueskyConnector implements Connector {
     try {
       const { uri, cid } = decodeRef(externalId);
       session = await this.open(ctx);
+      // Bluesky counts one repost per account and post, so a repeat only shows up if the earlier one goes.
+      const earlier = await this.findRepost(session, uri);
+      if (earlier) await session.agent.deleteRepost(earlier);
       const result = await session.agent.repost(uri, cid);
       return withSecret({ success: true, externalId: encodeRef(result.uri, result.cid) }, session);
     } catch (err) {
       return withSecret({ success: false, error: describeError(err) }, session);
     }
+  }
+
+  /** The account's existing repost of a post, looked for among its latest 500. */
+  private async findRepost({ agent, did }: OpenedSession, postUri: string): Promise<string | undefined> {
+    const repo = agent.com.atproto.repo;
+    if (!did || !repo?.listRecords) return undefined;
+    let cursor: string | undefined;
+    for (let page = 0; page < 5; page++) {
+      const { data } = await repo.listRecords({ repo: did, collection: "app.bsky.feed.repost", limit: 100, cursor });
+      const match = data.records.find((r) => (r.value.subject as { uri?: string } | undefined)?.uri === postUri);
+      if (match) return match.uri;
+      cursor = data.cursor;
+      if (!cursor) break;
+    }
+    return undefined;
   }
 
   /** Deletes a record this connector previously delivered (issue #323). */

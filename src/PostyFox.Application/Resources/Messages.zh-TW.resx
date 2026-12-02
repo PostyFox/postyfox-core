@@ -150,4 +150,28 @@
     <value>{0} is invalid.</value>
     <comment>{0} = field label</comment>
   </data>
+  <data name="SequenceNotFound" xml:space="preserve">
+    <value>Sequence not found</value>
+  </data>
+  <data name="SequenceInvalid" xml:space="preserve">
+    <value>A sequence needs a name and between 1 and 50 steps</value>
+  </data>
+  <data name="FollowUpBodyRequired" xml:space="preserve">
+    <value>A follow-up post needs some text</value>
+  </data>
+  <data name="FollowUpTimingInvalid" xml:space="preserve">
+    <value>Follow-up delays must be between 0 and 8760 hours, and repeats between 1 and 8760 hours with at least one run</value>
+  </data>
+  <data name="FollowUpParentInvalid" xml:space="preserve">
+    <value>Follow-ups cannot be added to a draft, failed or cancelled post</value>
+  </data>
+  <data name="FollowUpAlreadyDone" xml:space="preserve">
+    <value>This follow-up has already finished</value>
+  </data>
+  <data name="FollowUpStepOrSequenceRequired" xml:space="preserve">
+    <value>Choose either a sequence or a single follow-up</value>
+  </data>
+  <data name="PostMediaPurged" xml:space="preserve">
+    <value>This post's media is no longer available, so it can't be posted again</value>
+  </data>
 </root>

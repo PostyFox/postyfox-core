@@ -79,7 +79,7 @@ flowchart TB
 |-----------|---------|----------------|
 | **core-api** | ASP.NET Core (.NET 11) | Identity/API keys, settings, account delegation, terms, admin, service catalogue, connector CRUD + auth/target/OAuth/cookie-pairing ops, media upload + Instagram staging, templates, tag presets, trigger registration. Applies EF migrations + seeds catalogue on boot. |
 | **post-api** | ASP.NET Core (.NET 11) | Post intake, drafts, status/history, cancel/delete, automations; inbound external-trigger webhook callbacks. Publishes pipeline commands. |
-| **posting-worker** | .NET Worker | Consumes `generate`/`deliver` queues; renders + delivers each target; owns retries/backoff/DLQ + status rollup. Hosts the retention, token-refresh and automation sweepers. |
+| **posting-worker** | .NET Worker | Consumes `generate`/`deliver` queues; renders + delivers each target; owns retries/backoff/DLQ + status rollup. Hosts the retention, token-refresh, automation and follow-up sweepers. |
 | **connectors-node** | Node 24 / Fastify | Every platform except Discord and Telegram (see section 6) behind an `IConnector`-shaped HTTP contract; internal-token auth; stateless. |
 | PostgreSQL | n/a | System of record. |
 | S3-compatible object store (RustFS) | n/a | Media, post payloads, Telegram MTProto sessions, Instagram staging. |
@@ -144,6 +144,9 @@ erDiagram
     service_definitions ||--o{ user_connectors : "instance of"
     user_connectors ||--o{ connector_destinations : exposes
     user_connectors ||--o{ connector_cookie_pairings : "paired by"
+    users ||--o{ sequences : owns
+    posts ||--o{ post_follow_ups : "followed up by"
+    posts ||--o{ posts : "parent of"
     posts ||--o{ post_targets : "fans out to"
     post_targets ||--o{ post_target_automations : schedules
     user_connectors ||--o{ post_targets : "delivered via"
@@ -186,6 +189,7 @@ erDiagram
         string VariablesJson
         guid TemplateId
         datetime PostAt
+        guid ParentPostId FK
         string RootStatus
     }
     post_targets {
@@ -204,6 +208,20 @@ erDiagram
         string Action "Repost | Delete"
         double DelayHours
         datetime DueAt
+    }
+    sequences {
+        guid Id PK
+        string UserId
+        string Name
+        string StepsJson
+    }
+    post_follow_ups {
+        guid Id PK
+        guid ParentPostId FK
+        string StepJson
+        string Status "Active | Done | Failed | Cancelled"
+        datetime NextRunAt
+        int RunCount
     }
     connector_destinations {
         guid Id PK
@@ -517,13 +535,32 @@ processing now" even after the user navigates away from the compose screen. Post
 configurable window (`Retention:PostRetentionDays`, default 30 days); a background
 `PostRetentionSweeper` hosted in the posting-worker hard-deletes older posts (targets cascade) along
 with their stored payloads and referenced media (`Retention:Enabled`, `SweepIntervalHours`,
-`SweepBatchSize`). `DELETE /api/posts/history` clears every terminal post at once.
+`SweepBatchSize`). The same sweep deletes
+uploaded media that no post references and the stored text of posts that no longer exist, once older
+than `Retention:OrphanDays` (default 30; below 1 disables the orphan sweep), and Instagram staging
+copies older than a day. The bucket must therefore not be shared between deployments with different databases (see
+`deploy/README.md`, "Data retention and storage cleanup").
+`DELETE /api/posts/history` clears every terminal post at once.
 
 **Automations (issue #323).** A target can carry repost or delete rules (`post_target_automations`)
 that fire a set number of hours after the target delivers. `DeliverTargetHandler` stamps `DueAt` on
 delivery and the worker's `PostAutomationSweeper` enqueues them when due, against connectors that
 implement `IRepostConnector` / `IDeleteConnector`. `DELETE /api/posts/{postId}/automations/{id}`
 cancels a pending rule.
+
+**Follow-ups and sequences (issue #36).** A `sequences` row holds reusable steps. Applying one (at
+intake via `sequenceId`, or later via `POST /api/posts/{id}/follow-ups`, which also takes a single
+step) copies each step into a `post_follow_ups` row on the parent post. The worker's
+`PostFollowUpSweeper` sets `NextRunAt` from the parent's delivery, claims due rows by advancing
+`RunCount`, and either creates a child post through intake (`posts.ParentPostId`) or queues due
+repost automations with a zero delay. A step can repeat until stopped, or until `MaxRuns` or `EndAt`;
+a repeat is skipped while the previous post is in flight, and missed runs collapse into one. Children
+resolve `{parent_post_<platform>}` (lower-case platform key) at generation to the parent's delivered
+link, preferring the same destination. Telegram links are `t.me/<username>/<id>` or members-only
+`t.me/c/<channel>/<id>` (basic groups have none); Discord links need the webhook's guild id, read with
+an extra GET. Deleting the parent removes its follow-ups. Retention keeps a scheduled
+post in flight for `PostRetentionDays` past its scheduled time, and the parent of active follow-ups for
+`Retention:FollowUpParentRetentionDays` (default 180), after which its follow-ups end.
 
 ---
 

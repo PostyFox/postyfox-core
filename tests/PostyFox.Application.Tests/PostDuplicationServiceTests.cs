@@ -18,7 +18,7 @@ public class PostDuplicationServiceTests
     {
         var status = new PostStatusService(db, new FixedClock(Now),
             Microsoft.Extensions.Options.Options.Create(new RetentionOptions { PostRetentionDays = 30 }));
-        return new PostDuplicationService(status, new MediaCopier(store));
+        return new PostDuplicationService(status, new MediaCopier(store), store);
     }
 
     private static async Task<Post> SeedAsync(TestDbContext db, string userId, params MediaRef[] media)
@@ -56,6 +56,19 @@ public class PostDuplicationServiceTests
         Assert.True(store.Blobs.ContainsKey($"media/{copied.Key}"));
         Assert.Equal(store.Blobs[$"media/{srcKey}"], store.Blobs[$"media/{copied.Key}"]); // same bytes
         Assert.True(store.Blobs.ContainsKey($"media/{srcKey}")); // original left intact
+    }
+
+    [Fact]
+    public async Task Duplicate_is_refused_without_copying_anything_when_any_media_is_gone()
+    {
+        using var db = TestDbContext.Create();
+        var store = new FakeObjectStore();
+        store.Blobs["media/u1/1/a.png"] = [1];
+        var post = await SeedAsync(db, "u1",
+            new MediaRef("media", "u1/1/a.png", "image/png"), new MediaRef("media", "u1/2/b.png", "image/png"));
+
+        await Assert.ThrowsAsync<PostMediaPurgedException>(() => New(db, store).DuplicateAsync("u1", post.Id));
+        Assert.Single(store.Blobs);
     }
 
     [Fact]

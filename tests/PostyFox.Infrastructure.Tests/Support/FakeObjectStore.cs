@@ -19,5 +19,6 @@ public sealed class FakeObjectStore : IObjectStore
     public Task<string> GetTextAsync(string c, string k, CancellationToken t = default)
         => Task.FromResult(Objects.TryGetValue(K(c, k), out var b) ? Encoding.UTF8.GetString(b) : "");
     public Task<bool> ExistsAsync(string c, string k, CancellationToken t = default) => Task.FromResult(Objects.ContainsKey(K(c, k)));
+    public IAsyncEnumerable<StoredObject> ListAsync(string c, CancellationToken t = default) => AsyncEnumerable.Empty<StoredObject>();
     public Task DeleteAsync(string c, string k, CancellationToken t = default) { Objects.Remove(K(c, k)); return Task.CompletedTask; }
 }

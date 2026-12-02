@@ -253,7 +253,9 @@ public sealed record CreatePostRequest(
     /// body accepted by the draft update endpoint (which ignores this flag: a post's draft status
     /// only changes via publish).
     /// </summary>
-    bool IsDraft = false);
+    bool IsDraft = false,
+    /// <summary>A sequence (issue #36) whose steps are attached to the post as follow-ups once it is submitted.</summary>
+    Guid? SequenceId = null);
 
 public sealed record CreatePostResponse(Guid PostId, PostRootStatus RootStatus);
 
@@ -273,6 +275,37 @@ public sealed record PostTargetAutomationDto(
     AutomationStatus Status,
     string? Error,
     DateTimeOffset? ExecutedAt);
+
+/// <summary>One follow-up step (issue #36). Delay and repeats count from the parent post's delivery.</summary>
+public sealed record SequenceStep(
+    SequenceStepAction Action,
+    double DelayHours,
+    string? Title = null,
+    /// <summary>Post steps: the bodies to use, one per run, in rotation.</summary>
+    IReadOnlyList<string>? Bodies = null,
+    /// <summary>Post steps: empty means the parent's tags.</summary>
+    IReadOnlyList<string>? Tags = null,
+    /// <summary>Post steps: empty means the parent's targets.</summary>
+    IReadOnlyList<Guid>? Targets = null,
+    /// <summary>Post steps: attach a copy of the parent's media.</summary>
+    bool IncludeParentMedia = false,
+    /// <summary>Hours between runs. Null runs once.</summary>
+    double? RepeatHours = null,
+    /// <summary>Stop after this many runs. Null means no limit.</summary>
+    int? MaxRuns = null,
+    /// <summary>No runs after this time. Null means no limit.</summary>
+    DateTimeOffset? EndAt = null);
+
+/// <summary>A reusable set of follow-up steps (see <see cref="Domain.Entities.Sequence"/>).</summary>
+public sealed record SequenceDto(Guid Id, string Name, IReadOnlyList<SequenceStep> Steps);
+public sealed record SequenceUpsertRequest(Guid? Id, string Name, IReadOnlyList<SequenceStep> Steps);
+
+/// <summary>Attaches follow-ups to a post: a saved sequence's steps, or a single step.</summary>
+public sealed record AddFollowUpsRequest(Guid? SequenceId = null, SequenceStep? Step = null);
+
+/// <summary>A follow-up attached to a post and its current state.</summary>
+public sealed record PostFollowUpDto(
+    Guid Id, SequenceStep Step, FollowUpStatus Status, DateTimeOffset? NextRunAt, int RunCount, Guid? LastPostId, string? Error);
 
 /// <summary>Outcome of an action restricted to draft posts (edit/publish).</summary>
 public enum DraftActionOutcome
@@ -303,7 +336,9 @@ public sealed record PostTargetStatusDto(
     ContentRating? Rating = null,
     /// <summary>This target's post-delivery automation rules (issue #323), if any.</summary>
     IReadOnlyList<PostTargetAutomationDto>? Automations = null);
-public sealed record PostStatusDto(Guid PostId, PostRootStatus RootStatus, IReadOnlyList<PostTargetStatusDto> Targets);
+public sealed record PostStatusDto(Guid PostId, PostRootStatus RootStatus, IReadOnlyList<PostTargetStatusDto> Targets,
+    Guid? ParentPostId = null,
+    IReadOnlyList<PostFollowUpDto>? FollowUps = null);
 
 /// <summary>The user-authored content of a post, shaped to re-seed the compose form ("post again").</summary>
 public sealed record PostContentDto(
@@ -326,7 +361,9 @@ public sealed record PostContentDto(
     /// <summary>The per-target content ratings this post was created with, keyed by connector id.</summary>
     IReadOnlyDictionary<Guid, ContentRating> TargetRating,
     /// <summary>The per-target automation rules (issue #323) this post was created with, keyed by connector id.</summary>
-    IReadOnlyDictionary<Guid, IReadOnlyList<AutomationRequest>> TargetAutomations);
+    IReadOnlyDictionary<Guid, IReadOnlyList<AutomationRequest>> TargetAutomations,
+    /// <summary>A draft's chosen sequence (issue #36).</summary>
+    Guid? SequenceId = null);
 
 /// <summary>Lightweight row for the post list / activity view (no per-target detail).</summary>
 public sealed record PostSummaryDto(

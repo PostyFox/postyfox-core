@@ -239,6 +239,37 @@ The Helm chart never deploys Keycloak or RustFS: point `config.authOidc*`/`oauth
 instances. Postgres/RabbitMQ/Redis/Vault are each optionally bundled by the chart
 (`*.enabled` toggles) or can likewise point at your own existing infrastructure.
 
+## Data retention and storage cleanup
+
+The posting worker deletes expired posts and unneeded stored files at startup and every 6 hours
+(`Retention__SweepIntervalHours`). `Retention__Enabled=false` turns all of it off.
+
+| What | Kept for | Compose `.env` | Helm `config.retention` | Setting |
+|------|----------|----------------|-------------------------|---------|
+| Posts, with their text and media | 30 days from creation; scheduled posts still in flight, 30 days past their scheduled time | `RETENTION_POST_DAYS` | `postDays` | `Retention__PostRetentionDays` |
+| Posts with active follow-ups (ends the follow-ups) | 180 days from their scheduled (or creation) time | `RETENTION_FOLLOW_UP_PARENT_DAYS` | `followUpParentDays` | `Retention__FollowUpParentRetentionDays` |
+| Media no post references, and text of posts that no longer exist | 30 days from last write | `RETENTION_ORPHAN_DAYS` | `orphanDays` | `Retention__OrphanDays` |
+| Instagram staging copies | 1 day | n/a | n/a | fixed; off when `OrphanDays` is below 1 |
+
+The last two rows are the orphan sweep. It lists the `media/`, `post/` and `instagram-staging/`
+prefixes of the main bucket and deletes what the database does not account for, so:
+
+- Never share a bucket between deployments with different databases. Each would delete the other's
+  files. Telegram sessions are not swept.
+- The object store credentials need list (`s3:ListBucket`), read, write and delete on the bucket.
+  Without list, each sweep logs `Post retention sweep failed` and no orphans are removed. Expired posts
+  are still deleted.
+- Before restoring a database or pointing at another one, set orphan days to `0`, redeploy, and check
+  the worker picked it up. Files newer than the restored data look orphaned once they pass the limit.
+  Turn it back on after confirming the database is the right one.
+- The first run clears any existing backlog.
+
+Deletions are logged by the worker:
+
+- `Retention sweep deleted N posts created before ...`
+- `Retention sweep deleted N orphaned <container> objects last modified before ...`
+- `Failed deleting orphaned object ...` (retried next sweep)
+
 ## Secret store
 
 Connector, platform, and trigger-signing secrets are stored via the

@@ -17,6 +17,10 @@ x-dotnet-env: &dotnet-env
   ObjectStore__SecretKey: "${RUSTFS_SECRET_KEY}"
   ObjectStore__Bucket: "${RUSTFS_BUCKET:-postyfox}"
   ObjectStore__TelegramBucket: "${RUSTFS_TELEGRAM_BUCKET:-postyfox-telegram}"
+  # See "Data retention and storage cleanup" in deploy/README.md. RETENTION_ORPHAN_DAYS=0 disables the orphan sweep.
+  Retention__PostRetentionDays: "${RETENTION_POST_DAYS:-30}"
+  Retention__FollowUpParentRetentionDays: "${RETENTION_FOLLOW_UP_PARENT_DAYS:-180}"
+  Retention__OrphanDays: "${RETENTION_ORPHAN_DAYS:-30}"
   RabbitMq__Host: "rabbitmq"
   RabbitMq__User: "${RABBITMQ_USER}"
   RabbitMq__Password: "${RABBITMQ_PASSWORD}"

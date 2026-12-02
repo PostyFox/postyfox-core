@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Amazon.S3;
 using Amazon.S3.Model;
@@ -95,6 +96,22 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         {
             return null;
         }
+    }
+
+    public async IAsyncEnumerable<StoredObject> ListAsync(
+        string container, [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        var prefix = ObjectKey(container, string.Empty);
+        var request = new ListObjectsV2Request { BucketName = BucketFor(container), Prefix = prefix };
+        ListObjectsV2Response response;
+        do
+        {
+            response = await _client.ListObjectsV2Async(request, ct);
+            foreach (var item in response.S3Objects ?? [])
+                if (item.LastModified is { } lastModified)
+                    yield return new StoredObject(item.Key[prefix.Length..], lastModified.ToUniversalTime());
+            request.ContinuationToken = response.NextContinuationToken;
+        } while (response.IsTruncated == true);
     }
 
     public Task DeleteAsync(string container, string key, CancellationToken ct = default) =>

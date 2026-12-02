@@ -131,6 +131,7 @@ public class MediaEndpointsTests(CustomWebApplicationFactory factory) : IClassFi
         public Task<Stream> GetAsync(string c, string k, CancellationToken t = default) => Task.FromResult<Stream>(new MemoryStream(this[(c, k)]));
         public Task<string> GetTextAsync(string c, string k, CancellationToken t = default) => Task.FromResult("");
         public Task<bool> ExistsAsync(string c, string k, CancellationToken t = default) => Task.FromResult(ContainsKey((c, k)));
+        public IAsyncEnumerable<StoredObject> ListAsync(string c, CancellationToken t = default) => AsyncEnumerable.Empty<StoredObject>();
         public Task DeleteAsync(string c, string k, CancellationToken t = default) => Task.CompletedTask;
     }
 }

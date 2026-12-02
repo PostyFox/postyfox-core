@@ -108,10 +108,20 @@ public static class PostEndpoints
         .Produces(StatusCodes.Status404NotFound);
 
         group.MapPost("{id:guid}/duplicate", async (Guid id, ClaimsPrincipal user, PostDuplicationService svc, CancellationToken ct) =>
-            await svc.DuplicateAsync(user.UserId()!, id, ct) is { } dto ? Results.Ok(dto) : Results.NotFound())
+        {
+            try
+            {
+                return await svc.DuplicateAsync(user.UserId()!, id, ct) is { } dto ? Results.Ok(dto) : Results.NotFound();
+            }
+            catch (PostMediaPurgedException)
+            {
+                return Results.Conflict(new { error = Messages.PostMediaPurged });
+            }
+        })
         .WithSummary("Duplicate a post for editing")
         .WithDescription("Returns a post's authored content (title, body, tags, media, targets, schedule) to re-seed the compose form for \"post again\". Media is copied to fresh blobs so the recreated post is independent of the original. Does not itself create a post.")
         .Produces<PostContentDto>()
+        .ProducesProblem(StatusCodes.Status409Conflict)
         .Produces(StatusCodes.Status404NotFound);
 
         group.MapPost("{id:guid}/cancel", async (Guid id, ClaimsPrincipal user, PostLifecycleService svc, CancellationToken ct) =>
@@ -139,6 +149,37 @@ public static class PostEndpoints
         .WithSummary("Clear post history")
         .WithDescription("Permanently deletes every one of the caller's terminal posts (delivered/partially failed/failed/cancelled), and their stored payload/media. Drafts and posts still in flight are left untouched. Returns the number of posts removed.")
         .Produces<DeleteHistoryResponse>();
+
+        group.MapPost("{id:guid}/follow-ups", async (Guid id, AddFollowUpsRequest body, ClaimsPrincipal user, PostFollowUpService svc, CancellationToken ct) =>
+        {
+            try
+            {
+                return await svc.AddAsync(user.UserId()!, id, body, ct) ? Results.NoContent() : Results.NotFound();
+            }
+            catch (ConnectorValidationException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        })
+        .WithSummary("Add follow-ups to a post")
+        .WithDescription("Attaches a saved sequence's steps (`sequenceId`) or a single `step` to a submitted post. Delays and repeats count from the post's delivery. Bodies can link to the parent with `{parent_post_platform}`, e.g. `{parent_post_bluesky}`.")
+        .Produces(StatusCodes.Status204NoContent)
+        .ProducesProblem(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status404NotFound);
+
+        group.MapDelete("{postId:guid}/follow-ups/{followUpId:guid}", async (
+                Guid postId, Guid followUpId, ClaimsPrincipal user, PostFollowUpService svc, CancellationToken ct) =>
+            await svc.CancelAsync(user.UserId()!, postId, followUpId, ct) switch
+            {
+                CancelAutomationOutcome.Cancelled => Results.NoContent(),
+                CancelAutomationOutcome.AlreadyDone => Results.Conflict(new { error = Messages.FollowUpAlreadyDone }),
+                _ => Results.NotFound()
+            })
+        .WithSummary("Stop a follow-up")
+        .WithDescription("Stops an active follow-up's remaining runs. Posts it already created are kept. 409 if it has already finished.")
+        .Produces(StatusCodes.Status204NoContent)
+        .ProducesProblem(StatusCodes.Status409Conflict)
+        .Produces(StatusCodes.Status404NotFound);
 
         group.MapDelete("{postId:guid}/automations/{automationId:guid}", async (
                 Guid postId, Guid automationId, ClaimsPrincipal user, PostTargetAutomationService svc, CancellationToken ct) =>

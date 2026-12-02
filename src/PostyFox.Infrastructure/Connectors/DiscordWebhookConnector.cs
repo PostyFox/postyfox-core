@@ -79,15 +79,39 @@ public sealed class DiscordWebhookConnector(IHttpClientFactory httpFactory, IMed
             return DeliveryResult.Fail($"Discord webhook HTTP {(int)response.StatusCode}");
         }
 
-        string? id = null;
+        string? id = null, channelId = null;
         try
         {
             using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
             if (doc.RootElement.TryGetProperty("id", out var idEl)) id = idEl.GetString();
+            if (doc.RootElement.TryGetProperty("channel_id", out var channelEl)) channelId = channelEl.GetString();
         }
         catch (JsonException) { /* empty body (204), no id available */ }
 
-        return DeliveryResult.Ok(id);
+        var link = id is not null && channelId is not null
+            ? await MessageLinkAsync(client, webhook, channelId, id, ct)
+            : null;
+        return DeliveryResult.Ok(id, link);
+    }
+
+    /// <summary>
+    /// The link to a delivered message. The message carries no guild id, so it is read from the webhook.
+    /// The message has already been sent, so a failure here only costs the link.
+    /// </summary>
+    private async Task<string?> MessageLinkAsync(HttpClient client, string webhook, string channelId, string messageId, CancellationToken ct)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(await client.GetStringAsync(webhook.Split('?')[0], ct));
+            return doc.RootElement.TryGetProperty("guild_id", out var guild) && guild.GetString() is { } guildId
+                ? $"https://discord.com/channels/{guildId}/{channelId}/{messageId}"
+                : null;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not read the Discord webhook's guild; message link unavailable");
+            return null;
+        }
     }
 
     /// <summary>Deletes a previously sent webhook message (issue #323's "delete after X hours").</summary>

@@ -14,6 +14,16 @@ public sealed class RetentionOptions
     /// </summary>
     public int PostRetentionDays { get; set; } = 30;
 
+    /// <summary>
+    /// How many days the parent of active follow-ups (issue #36) is kept, from its scheduled (or
+    /// creation) time. Purging it ends its follow-ups.
+    /// </summary>
+    public int FollowUpParentRetentionDays { get; set; } = 180;
+
+    /// <summary>How many days uploaded media no post references, and the text of posts that no longer exist, are
+    /// kept. Below 1 disables the orphan sweep.</summary>
+    public int OrphanDays { get; set; } = 30;
+
     /// <summary>How often the sweeper runs.</summary>
     public int SweepIntervalHours { get; set; } = 6;
 

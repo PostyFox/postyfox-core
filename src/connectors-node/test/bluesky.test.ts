@@ -45,6 +45,7 @@ function fakeAgent(over: Partial<BlueskyAgentLike> = {}): BlueskyAgentLike {
     async repost() {
       return { uri: "at://did:plc:abc/app.bsky.feed.repost/r1", cid: "cid2" };
     },
+    async deleteRepost() {},
     async deletePost() {},
     session: { did: "did:plc:abc" },
     pdsUrl: new URL("https://pds.example.com"),
@@ -305,6 +306,34 @@ test("bluesky repost sends the decoded uri and cid", async () => {
   assert.equal(result.success, true);
   assert.deepEqual(seen, { uri: "at://did:plc:abc/app.bsky.feed.post/xyz123", cid: "cid1" });
   assert.deepEqual(JSON.parse(result.externalId!), { uri: "at://did:plc:abc/app.bsky.feed.repost/r1", cid: "cid2" });
+});
+
+test("bluesky repost deletes the earlier repost of the same post first", async () => {
+  const calls: string[] = [];
+  const agent = fakeAgent({
+    async repost() {
+      calls.push("repost");
+      return { uri: "at://did:plc:abc/app.bsky.feed.repost/r2", cid: "cid3" };
+    },
+    async deleteRepost(uri) {
+      calls.push(`delete ${uri}`);
+    },
+  });
+  agent.com.atproto.repo = {
+    async applyWrites() {
+      return { data: {} };
+    },
+    async listRecords({ cursor }) {
+      return cursor
+        ? { data: { records: [{ uri: "at://did:plc:abc/app.bsky.feed.repost/r1", value: { subject: { uri: JSON.parse(ref).uri } } }] } }
+        : { data: { cursor: "next", records: [{ uri: "at://did:plc:abc/app.bsky.feed.repost/other", value: { subject: { uri: "at://x" } } }] } };
+    },
+  };
+
+  const result = await new BlueskyConnector(() => agent).repost!(ctx, ref);
+
+  assert.equal(result.success, true);
+  assert.deepEqual(calls, ["delete at://did:plc:abc/app.bsky.feed.repost/r1", "repost"]);
 });
 
 test("bluesky repost failure when the agent throws", async () => {

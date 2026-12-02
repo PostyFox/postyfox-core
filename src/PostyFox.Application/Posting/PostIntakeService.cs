@@ -42,7 +42,8 @@ public sealed class PostIntakeService(
     /// <exception cref="ConnectorValidationException">
     /// A target's per-submission options fail its platform's <c>PostOptionsSchema</c>.
     /// </exception>
-    public async Task<CreatePostResponse?> CreateAsync(string userId, CreatePostRequest request, CancellationToken ct = default)
+    public async Task<CreatePostResponse?> CreateAsync(
+        string userId, CreatePostRequest request, CancellationToken ct = default, Guid? parentPostId = null)
     {
         if (request.IsDraft) return await SaveDraftAsync(userId, request, ct);
 
@@ -55,6 +56,7 @@ public sealed class PostIntakeService(
         {
             Id = Guid.NewGuid(),
             UserId = userId,
+            ParentPostId = parentPostId,
             RootStatus = PostRootStatus.Queued,
             CreatedAt = now,
             UpdatedAt = now
@@ -70,6 +72,12 @@ public sealed class PostIntakeService(
         PostTelemetry.SetBusinessBaggage(post.Id);
 
         db.Posts.Add(post);
+        if (request.SequenceId is { } sequenceId)
+        {
+            var sequence = await db.Sequences.FirstOrDefaultAsync(s => s.Id == sequenceId && s.UserId == userId, ct)
+                ?? throw new ConnectorValidationException(Messages.SequenceNotFound);
+            db.PostFollowUps.AddRange(PostFollowUpService.Build(post.Id, sequence, now));
+        }
         await db.SaveChangesAsync(ct);
         await PersistPayloadAsync(post, ct);
 
@@ -160,6 +168,11 @@ public sealed class PostIntakeService(
         // navigation fixup alone leaves these client-keyed entities Modified instead of Added: EF has
         // no other way to tell a manually-assigned Guid key apart from an existing row's.
         db.PostTargets.AddRange(targets);
+        // A sequence deleted since the draft was saved is dropped, like a disabled connector.
+        if (post.DraftSequenceId is { } sequenceId
+            && await db.Sequences.FirstOrDefaultAsync(s => s.Id == sequenceId && s.UserId == userId, ct) is { } sequence)
+            db.PostFollowUps.AddRange(PostFollowUpService.Build(post.Id, sequence, now));
+        post.DraftSequenceId = null;
         post.DraftTargetsJson = null;
         post.DraftTargetOptionsJson = null;
         post.RootStatus = PostRootStatus.Queued;
@@ -200,6 +213,7 @@ public sealed class PostIntakeService(
     private static void ApplyDraftTargets(Post post, CreatePostRequest request)
     {
         var targetIds = (request.Targets ?? []).Distinct().ToList();
+        post.DraftSequenceId = request.SequenceId;
         post.DraftTargetsJson = Json.Serialize(targetIds);
         post.DraftTargetOptionsJson = Json.Serialize(
             request.TargetOptions ?? new Dictionary<Guid, IReadOnlyDictionary<string, string>>());

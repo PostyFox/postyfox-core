@@ -20,6 +20,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Post> Posts => Set<Post>();
     public DbSet<PostTarget> PostTargets => Set<PostTarget>();
     public DbSet<PostTargetAutomation> PostTargetAutomations => Set<PostTargetAutomation>();
+    public DbSet<Sequence> Sequences => Set<Sequence>();
+    public DbSet<PostFollowUp> PostFollowUps => Set<PostFollowUp>();
     public DbSet<WebhookDedupe> WebhookDedupes => Set<WebhookDedupe>();
     public DbSet<AccountInvite> AccountInvites => Set<AccountInvite>();
     public DbSet<AccountMember> AccountMembers => Set<AccountMember>();
@@ -127,6 +129,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasIndex(x => x.UserId);
             e.Property(x => x.RootStatus).HasConversion<string>().HasMaxLength(32);
             e.HasMany(x => x.Targets).WithOne(x => x.Post!).HasForeignKey(x => x.PostId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Post>().WithMany().HasForeignKey(x => x.ParentPostId).OnDelete(DeleteBehavior.SetNull);
         });
 
         b.Entity<PostTarget>(e =>
@@ -149,6 +152,23 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
             e.HasOne(x => x.PostTarget).WithMany(x => x.Automations)
                 .HasForeignKey(x => x.PostTargetId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<Sequence>(e =>
+        {
+            e.ToTable("sequences");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.UserId);
+        });
+
+        b.Entity<PostFollowUp>(e =>
+        {
+            e.ToTable("post_follow_ups");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.Status);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+            e.HasOne(x => x.ParentPost).WithMany()
+                .HasForeignKey(x => x.ParentPostId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<WebhookDedupe>(e =>

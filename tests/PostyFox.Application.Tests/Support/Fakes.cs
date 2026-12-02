@@ -56,7 +56,13 @@ public sealed class FakeObjectStore : IObjectStore
         Task.FromResult<Stream>(new MemoryStream(Blobs.GetValueOrDefault($"{c}/{k}", [])));
     public Task<string> GetTextAsync(string c, string k, CancellationToken t = default) => Task.FromResult(Text.GetValueOrDefault($"{c}/{k}", ""));
     public Task<bool> ExistsAsync(string c, string k, CancellationToken t = default) => Task.FromResult(Text.ContainsKey($"{c}/{k}") || Blobs.ContainsKey($"{c}/{k}"));
-    public Task DeleteAsync(string c, string k, CancellationToken t = default) { Text.Remove($"{c}/{k}"); Blobs.Remove($"{c}/{k}"); return Task.CompletedTask; }
+    /// <summary>When each blob was written; absent means long ago.</summary>
+    public Dictionary<string, DateTimeOffset> Modified { get; } = new();
+    public HashSet<string> UndeletableKeys { get; } = [];
+    public IAsyncEnumerable<StoredObject> ListAsync(string c, CancellationToken t = default) =>
+        Blobs.Keys.Where(k => k.StartsWith($"{c}/")).ToList().ToAsyncEnumerable()
+            .Select(k => new StoredObject(k[(c.Length + 1)..], Modified.GetValueOrDefault(k)));
+    public Task DeleteAsync(string c, string k, CancellationToken t = default) { if (UndeletableKeys.Contains(k)) throw new IOException("denied"); Text.Remove($"{c}/{k}"); Blobs.Remove($"{c}/{k}"); return Task.CompletedTask; }
 }
 
 public sealed class FakeConnector(
