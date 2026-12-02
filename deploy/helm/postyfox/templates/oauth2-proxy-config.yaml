@@ -15,6 +15,9 @@ data:
     login_url = {{ .Values.oauth2Proxy.loginUrl | quote }}
     redeem_url = {{ .Values.oauth2Proxy.redeemUrl | quote }}
     oidc_jwks_url = {{ .Values.oauth2Proxy.jwksUrl | quote }}
+    {{- with .Values.oauth2Proxy.backendLogoutUrl }}
+    backend_logout_url = {{ . | quote }}
+    {{- end }}
     client_id = {{ .Values.oauth2Proxy.clientId | quote }}
     session_store_type = "redis"
     email_domains = [{{ range $i, $d := .Values.oauth2Proxy.emailDomains }}{{ if $i }}, {{ end }}{{ $d | quote }}{{ end }}]

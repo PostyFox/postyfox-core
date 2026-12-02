@@ -283,6 +283,9 @@ oauth2Proxy:
   oidcIssuerUrl: "https://oidc.example.com/realms/PostyFox"
   loginUrl: "https://oidc.example.com/realms/PostyFox/protocol/openid-connect/auth"
   redeemUrl: "https://oidc.example.com/realms/PostyFox/protocol/openid-connect/token"
+  # Ends the identity provider session on sign-out; otherwise the next request signs straight back in.
+  # oauth2-proxy substitutes {id_token}. Empty disables it.
+  backendLogoutUrl: "https://oidc.example.com/realms/PostyFox/protocol/openid-connect/logout?id_token_hint={id_token}"
   jwksUrl: "https://oidc.example.com/realms/PostyFox/protocol/openid-connect/certs"
   clientId: "oauth2-proxy"
   clientSecret: "change-me"

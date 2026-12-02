@@ -64,5 +64,5 @@ an untracked `.env` for local values. Secret scanning is enabled but not foolpro
 ## Submitting issues
 
 Log bugs and feature requests on the
-[postyfox-core issue tracker](https://github.com/PostyFox/postyfox-core/issues). We triage them to the
+[PostyFox issue tracker](https://github.com/PostyFox/postyfox/issues). We triage them to the
 right project; one issue may spawn several tickets.

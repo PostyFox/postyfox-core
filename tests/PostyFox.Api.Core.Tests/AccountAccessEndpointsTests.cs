@@ -152,5 +152,27 @@ public class AccountAccessEndpointsTests
 
         var remove = await client.DeleteAsync("/api/profile/members/dev-user");
         Assert.Equal(HttpStatusCode.NotFound, remove.StatusCode); // dev-user owns no account here
+
+        // Still the caller's own list while acting as the owner, so they can switch back.
+        client.DefaultRequestHeaders.Add(AuthConstants.ActAsHeader, "owner-1");
+        var whileActing = await client.GetFromJsonAsync<List<AccountAccessDto>>("/api/profile/accounts");
+        Assert.Equal(accounts, whileActing);
+
+        // Managing access and API keys is the owner's alone.
+        HttpResponseMessage[] refused =
+        [
+            await client.GetAsync("/api/profile/members"),
+            await client.DeleteAsync("/api/profile/members/dev-user"),
+            await client.GetAsync("/api/profile/invites"),
+            await client.GetAsync("/api/profile/invites/pending"),
+            await client.PostAsJsonAsync("/api/profile/invites", new { email = "friend@example.com" }),
+            await client.DeleteAsync($"/api/profile/invites/{Guid.NewGuid()}"),
+            await client.PostAsJsonAsync("/api/profile/invites/accept", new { token = "t" }),
+            await client.PostAsync($"/api/profile/invites/{Guid.NewGuid()}/accept", null),
+            await client.GetAsync("/api/profile/keys"),
+            await client.PostAsJsonAsync("/api/profile/keys", new { name = "k" }),
+            await client.DeleteAsync($"/api/profile/keys/{Guid.NewGuid()}")
+        ];
+        Assert.All(refused, r => Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode));
     }
 }

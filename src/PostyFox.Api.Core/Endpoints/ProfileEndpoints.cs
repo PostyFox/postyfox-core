@@ -21,8 +21,10 @@ public static class ProfileEndpoints
     {
         var group = app.MapGroup("/api/profile/keys")
             .RequireAuthorization()
+            .AddEndpointFilter(RefuseDelegates)
             .WithTags("profile")
-            .ProducesProblem(StatusCodes.Status401Unauthorized);
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
 
         group.MapPost("", async (CreateKeyRequest? body, ClaimsPrincipal user, ApiKeyService svc, CancellationToken ct) =>
         {
@@ -88,13 +90,22 @@ public static class ProfileEndpoints
         MapAccountAccessEndpoints(app);
     }
 
+    /// <summary>Access and API keys are managed only by the account's owner, never while acting as another account.</summary>
+    private static async ValueTask<object?> RefuseDelegates(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var user = context.HttpContext.User;
+        return user.CallerUserId() != user.UserId() ? Results.Problem(statusCode: StatusCodes.Status403Forbidden) : await next(context);
+    }
+
     /// <summary>Issue #409: invite-by-email account delegation and account switching.</summary>
     private static void MapAccountAccessEndpoints(IEndpointRouteBuilder app)
     {
         var invites = app.MapGroup("/api/profile/invites")
             .RequireAuthorization()
+            .AddEndpointFilter(RefuseDelegates)
             .WithTags("profile")
-            .ProducesProblem(StatusCodes.Status401Unauthorized);
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
 
         invites.MapPost("", async (CreateInviteRequest body, ClaimsPrincipal user, HttpRequest req, AccountAccessService svc, CancellationToken ct) =>
         {
@@ -174,15 +185,17 @@ public static class ProfileEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized);
 
         accounts.MapGet("", async (ClaimsPrincipal user, AccountAccessService svc, CancellationToken ct) =>
-            Results.Ok(await svc.ListAccessibleAccountsAsync(user.UserId()!, user.Email(), ct)))
+            Results.Ok(await svc.ListAccessibleAccountsAsync(user.CallerUserId()!, user.Email(), ct)))
         .WithSummary("List accounts you can act as")
         .WithDescription("Yourself, plus any account owner who's accepted-invited you in. Send the chosen id as X-Act-As to act as it.")
         .Produces<IReadOnlyList<AccountAccessDto>>();
 
         var members = app.MapGroup("/api/profile/members")
             .RequireAuthorization()
+            .AddEndpointFilter(RefuseDelegates)
             .WithTags("profile")
-            .ProducesProblem(StatusCodes.Status401Unauthorized);
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
 
         members.MapGet("", async (ClaimsPrincipal user, AccountAccessService svc, CancellationToken ct) =>
             Results.Ok(await svc.ListMembersAsync(user.UserId()!, ct)))
