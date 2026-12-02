@@ -28,6 +28,18 @@ public enum PostRootStatus
     Draft = 7
 }
 
+/// <summary>
+/// How a connector's stored credential was last set, so the client can show the right connection UI
+/// for platforms offering both (Bluesky: OAuth or an app password).
+/// </summary>
+public enum CredentialSource
+{
+    /// <summary>Entered by the user in the connector's secure fields.</summary>
+    Manual = 0,
+    /// <summary>Written by an OAuth connect flow.</summary>
+    OAuth = 1
+}
+
 /// <summary>Audience/content classification supplied by the author for platforms that require it.</summary>
 public enum ContentRating
 {

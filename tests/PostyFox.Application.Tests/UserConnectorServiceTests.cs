@@ -45,6 +45,42 @@ public class UserConnectorServiceTests
     }
 
     [Fact]
+    public async Task Saving_a_secret_marks_the_connector_manual_and_a_blank_save_keeps_the_mode()
+    {
+        using var db = TestDbContext.Create();
+        SeedDefinition(db);
+        await db.SaveChangesAsync();
+        var (svc, _) = New(db);
+
+        var created = await svc.UpsertAsync("u1",
+            new UserConnectorUpsertRequest(null, "DiscordWH", "D", "{}", "{\"token\":\"abc\"}", true));
+        Assert.Equal(CredentialSource.Manual, created!.CredentialSource);
+
+        // An OAuth connect later replaces the credential; re-saving settings without a secret keeps it.
+        db.UserConnectors.Single(c => c.Id == created.Id).CredentialSource = CredentialSource.OAuth;
+        await db.SaveChangesAsync();
+        var resaved = await svc.UpsertAsync("u1",
+            new UserConnectorUpsertRequest(created.Id, "DiscordWH", "Renamed", "{}", null, true));
+
+        Assert.Equal(CredentialSource.OAuth, resaved!.CredentialSource);
+        Assert.Equal(CredentialSource.OAuth, (await svc.GetAsync("u1", created.Id))!.CredentialSource);
+        Assert.Equal(CredentialSource.OAuth, Assert.Single(await svc.ListAsync("u1")).CredentialSource);
+    }
+
+    [Fact]
+    public async Task New_connector_without_a_secret_has_no_credential_source()
+    {
+        using var db = TestDbContext.Create();
+        SeedDefinition(db);
+        await db.SaveChangesAsync();
+        var (svc, _) = New(db);
+
+        var dto = await svc.UpsertAsync("u1", new UserConnectorUpsertRequest(null, "DiscordWH", "D", "{}", null, true));
+
+        Assert.Null(dto!.CredentialSource);
+    }
+
+    [Fact]
     public async Task Upsert_rejects_config_that_violates_the_schema()
     {
         using var db = TestDbContext.Create();

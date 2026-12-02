@@ -52,6 +52,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasKey(x => x.Id);
             e.HasIndex(x => x.UserId);
             e.Property(x => x.DefaultRating).HasConversion<string>().HasMaxLength(32);
+            e.Property(x => x.CredentialSource).HasConversion<string>().HasMaxLength(32);
             e.HasOne(x => x.ServiceDefinition)
                 .WithMany()
                 .HasForeignKey(x => x.ServiceDefinitionId)

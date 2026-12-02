@@ -7,6 +7,7 @@ using Neillans.Adapters.Secrets.Core;
 using PostyFox.Application.Abstractions;
 using PostyFox.Application.Connectors;
 using PostyFox.Application.Dtos;
+using PostyFox.Domain.Enums;
 
 namespace PostyFox.Application.Services;
 
@@ -189,6 +190,8 @@ public sealed partial class ConnectorOperationsService(
         if (secretJson is null) return false;
 
         await secrets.SetSecretAsync(UserConnectorService.SecretName(pending.ConnectorId, userId), secretJson, ct);
+        uc.CredentialSource = CredentialSource.OAuth;
+        await db.SaveChangesAsync(ct);
         await secrets.TryDeleteSecretAsync(PendingKey(requestToken), ct);
         return true;
     }
