@@ -37,15 +37,15 @@ Webhooks are authenticated by per-source signature instead.
 | GET | `/healthz`, `/readyz` | Liveness / readiness (anonymous) |
 | GET | `/api/version` | Build version (anonymous) |
 | GET | `/swagger`, `/openapi/v1.json` | API docs |
-| POST/GET/DELETE | `/api/profile/keys[/{id}]` | Create / list / revoke API keys |
+| POST/GET/DELETE | `/api/profile/keys[/{id}]` | Create / list / revoke API keys. 403 while acting as another account |
 | GET/PUT | `/api/profile/settings` | User settings |
 | GET | `/api/profile/avatar` | Profile image (`?size=`) |
-| POST/GET/DELETE | `/api/profile/invites[/{id}]` | Invite someone by email to manage your account (issue #409); revoke a pending invite |
+| POST/GET/DELETE | `/api/profile/invites[/{id}]` | Invite someone by email to manage your account (issue #409); revoke a pending invite. All invite routes: 403 while acting as another account |
 | GET | `/api/profile/invites/pending` | Invites addressed to your own email, awaiting acceptance |
 | POST | `/api/profile/invites/accept` | Accept an invite by its emailed token |
 | POST | `/api/profile/invites/{id}/accept` | Accept an invite from the "pending" list, by id |
-| GET | `/api/profile/accounts` | Accounts you can act as (self + accepted memberships); switch with the `X-Act-As` header |
-| GET/DELETE | `/api/profile/members[/{memberUserId}]` | Who has delegated access to your account; revoke it |
+| GET | `/api/profile/accounts` | Accounts you can act as (self + accepted memberships); switch with the `X-Act-As` header. Always your own list, even while acting as another account |
+| GET/DELETE | `/api/profile/members[/{memberUserId}]` | Who has delegated access to your account; revoke it. 403 while acting as another account |
 | GET | `/api/terms` | Current terms of service and whether you (and the account acted as) accepted them (issue #417) |
 | GET | `/api/terms/current` | Current terms of service only |
 | POST | `/api/terms/accept` | Accept the current terms version; 409 if the version is stale |

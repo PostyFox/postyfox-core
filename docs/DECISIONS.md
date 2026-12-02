@@ -215,12 +215,15 @@ the original allows, and one platform's limits never degrade another's copy.
 **Decision.** An owner invites someone by email; accepting creates an `AccountMember` row,
 cross-checked against the invitee's own OIDC email. The client sends `X-Act-As: <owner id>` and
 `ActAsClaimsTransformation` swaps `NameIdentifier` to the owner's id when a membership exists. Every
-endpoint already reads the current user from that claim, so nothing downstream knows delegation
-exists. An invalid header is dropped, not rejected.
+endpoint already reads the current user from that claim, so most endpoints don't know delegation
+exists. An invalid header is dropped, not rejected. Invites, members and API keys are the owner's
+alone: they return 403 while acting as another account. An API key authenticates as the owner, so a
+member able to create one could manage access and keep it after being removed.
+`/api/profile/accounts` always lists the caller's own accounts, so they can switch back.
 
-**Trade-off.** One small seam instead of permission checks in every service, but access is
-all-or-nothing: a member can do anything the owner can, including API keys. A permission subset was
-considered and deferred.
+**Trade-off.** One small seam instead of permission checks in every service, but otherwise access is
+all-or-nothing: a member can do anything else the owner can. A permission subset was considered and
+deferred.
 
 ---
 

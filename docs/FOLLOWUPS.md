@@ -23,7 +23,8 @@
 - Autoscaling: wire KEDA (K8s) / ACA scale rules on RabbitMQ queue depth for the worker.
 - Account delegation (issue #409): expired invites are computed at read time (`IsExpired`), not
   purged. The table is low-volume, so this is acceptable for now, but a retention sweep would keep it
-  tidy. Access is all-or-nothing (a member can do everything the owner can); a permission subset
-  (e.g. posting only, no API keys/billing) was considered and deferred, see the ticket discussion.
+  tidy. Apart from access management and API keys, which are the owner's alone, access is
+  all-or-nothing; a permission subset (e.g. posting only) was considered and deferred, see the ticket
+  discussion.
 - Unverified connectors: Ko-fi, Artconomy, X and the FurAffinity journal flow follow PostyBirb or the
   site's source and have not been exercised against the live sites.

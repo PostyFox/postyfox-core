@@ -337,8 +337,10 @@ flowchart LR
 - **Account delegation** (issue #409): after the scheme above resolves a `ClaimsPrincipal`, an
   `IClaimsTransformation` (`ActAsClaimsTransformation`) checks for an `X-Act-As` header naming an
   owner UserId. If an `AccountMember` row grants the caller access to that owner, `NameIdentifier`
-  is swapped to the owner's id for the rest of the request: every endpoint reads the current user
-  from that one claim, so nothing downstream needs to know delegation exists. A missing/invalid
+  is swapped to the owner's id for the rest of the request: endpoints read the current user
+  from that one claim, so most need not know delegation exists. Invites, members and API keys return
+  403 while acting as another account, and `/api/profile/accounts` uses the caller's own id
+  (`CallerUserId`). A missing/invalid
   membership is ignored (the header is dropped, not rejected), since nothing is granted beyond what
   the membership check itself allows. Access is invited by email (`AccountInvite`, delivered by
   SMTP) and cross-checked against the invitee's own OIDC email at accept time.
