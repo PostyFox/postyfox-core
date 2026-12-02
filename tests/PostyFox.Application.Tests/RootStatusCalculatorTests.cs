@@ -26,6 +26,9 @@ public class RootStatusCalculatorTests
     [Fact] public void Generating_when_only_generating() =>
         Assert.Equal(PostRootStatus.Generating, RootStatusCalculator.Compute([T(TargetStatus.Ready), T(TargetStatus.Queued)]));
 
+    [Fact] public void Delivering_while_a_target_waits_to_retry() =>
+        Assert.Equal(PostRootStatus.Delivering, RootStatusCalculator.Compute([new() { Status = TargetStatus.Ready, Attempts = 1 }]));
+
     [Fact] public void Queued_when_all_queued() =>
         Assert.Equal(PostRootStatus.Queued, RootStatusCalculator.Compute([T(TargetStatus.Queued)]));
 

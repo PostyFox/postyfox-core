@@ -61,6 +61,48 @@ public class PipelineTests
     }
 
     [Fact]
+    public async Task Post_waiting_to_retry_can_be_cancelled()
+    {
+        var connector = new ProgrammableConnector("DiscordWH", succeed: false);
+        using var h = new PipelineHarness(connector);
+        ((InProcessBus)h.Services.GetRequiredService<IMessageBus>()).HoldDelayed = true;
+        var cid = await h.SeedConnectorAsync("u1", "DiscordWH");
+
+        await CreatePostAsync(h, "u1", cid);
+
+        var post = await h.InScopeAsync(db => db.Posts.Include(p => p.Targets).FirstAsync());
+        Assert.Equal(TargetStatus.Ready, post.Targets.Single().Status);
+        Assert.Equal("boom", post.Targets.Single().Error);
+        Assert.Equal(PostRootStatus.Delivering, post.RootStatus);
+
+        using (var scope = h.Services.CreateScope())
+        {
+            var outcome = await scope.ServiceProvider.GetRequiredService<PostLifecycleService>().CancelAsync("u1", post.Id);
+            Assert.Equal(CancelOutcome.Cancelled, outcome);
+            await scope.ServiceProvider.GetRequiredService<IMessageHandler<DeliverTargetCommand>>()
+                .HandleAsync(new DeliverTargetCommand { PostId = post.Id, TargetId = post.Targets.Single().Id }, default);
+        }
+
+        Assert.Equal(1, connector.Calls);
+        Assert.Equal(PostRootStatus.Cancelled, await h.InScopeAsync(db => db.Posts.Select(p => p.RootStatus).FirstAsync()));
+    }
+
+    [Fact]
+    public async Task Permanent_failure_is_not_retried()
+    {
+        var connector = new ProgrammableConnector("DiscordWH", succeed: false) { Retryable = false };
+        using var h = new PipelineHarness(connector);
+        var cid = await h.SeedConnectorAsync("u1", "DiscordWH");
+
+        await CreatePostAsync(h, "u1", cid);
+
+        var target = await h.InScopeAsync(db => db.PostTargets.FirstAsync());
+        Assert.Equal(TargetStatus.Failed, target.Status);
+        Assert.Equal("boom", target.Error);
+        Assert.Equal(1, connector.Calls);
+    }
+
+    [Fact]
     public async Task Missing_connector_marks_target_failed()
     {
         using var h = new PipelineHarness(); // no connectors registered

@@ -64,6 +64,8 @@ export interface DeliverResult {
   externalId?: string;
   externalUrl?: string;
   error?: string;
+  /** False when the platform rejected the content itself, so core shouldn't retry. Omitted: retryable. */
+  retryable?: false;
   /** A replacement for the connector secret when the operation refreshed its tokens (single-use
    * refresh tokens must be persisted or the connection is lost). Core stores it. */
   secretJson?: string;

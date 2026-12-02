@@ -108,8 +108,11 @@ public sealed class DeliverTargetHandler(
                 if (automation.Status == AutomationStatus.Pending && automation.DueAt is null)
                     automation.DueAt = deliveredAt.AddHours(automation.DelayHours);
         }
-        else if (target.Attempts < _options.MaxDeliveryAttempts)
+        else if (result.Retryable && target.Attempts < _options.MaxDeliveryAttempts)
         {
+            // Back to Ready, not left Delivering: nothing is in flight during the backoff, so the user
+            // can still cancel.
+            target.Status = TargetStatus.Ready;
             target.Error = result.Error;
             target.UpdatedAt = clock.UtcNow;
             await UpdateRootStatusAsync(target.PostId, ct);

@@ -130,6 +130,12 @@ const VIDEO_POLL_TIMEOUT_MS = 5 * 60 * 1000;
 const defaultAgentFactory: BlueskyAgentFactory = () =>
   new AtpAgent({ service: DEFAULT_SERVICE, fetch: fetchWithUserAgent }) as unknown as BlueskyAgentLike;
 
+/** The PDS rejected the record itself (over-long text, say): the same record will always be rejected. */
+function isInvalidRequest(err: unknown): boolean {
+  const e = err as { status?: unknown; error?: unknown } | null;
+  return e?.status === 400 && e.error === "InvalidRequest";
+}
+
 export class BlueskyConnector implements Connector {
   readonly oauth = new BlueskyOAuthProvider();
 
@@ -211,6 +217,7 @@ export class BlueskyConnector implements Connector {
 
   async deliver(ctx: ConnectorContext, post: Post): Promise<DeliverResult> {
     let session: OpenedSession | undefined;
+    let creating = false;
     try {
       session = await this.open(ctx);
       const { agent, handle } = session;
@@ -264,6 +271,7 @@ export class BlueskyConnector implements Connector {
         langs: parseLanguages(config.Languages),
         createdAt: new Date().toISOString(),
       };
+      creating = true;
       const result = await this.createPost(session, record, config);
 
       const rkey = result.uri.split("/").pop() ?? "";
@@ -274,7 +282,14 @@ export class BlueskyConnector implements Connector {
       // (core stores/passes it back verbatim; externalUrl above is what's ever shown to a user).
       return withSecret({ success: true, externalId: encodeRef(result.uri, result.cid), externalUrl }, session);
     } catch (err) {
-      return withSecret({ success: false, error: describeError(err) }, session);
+      return withSecret(
+        {
+          success: false,
+          error: describeError(err),
+          ...(creating && isInvalidRequest(err) ? { retryable: false as const } : {}),
+        },
+        session,
+      );
     }
   }
 

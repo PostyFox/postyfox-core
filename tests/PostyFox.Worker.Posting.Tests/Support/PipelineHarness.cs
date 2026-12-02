@@ -15,8 +15,12 @@ namespace PostyFox.Worker.Posting.Tests.Support;
 /// <summary>Dispatches published messages synchronously to the registered handler (delay ignored).</summary>
 public sealed class InProcessBus(IServiceScopeFactory scopes) : IMessageBus
 {
+    /// <summary>When set, drops delayed messages, as if their delay hadn't elapsed yet.</summary>
+    public bool HoldDelayed { get; set; }
+
     public async Task PublishAsync<T>(T message, TimeSpan? delay = null, CancellationToken ct = default) where T : class
     {
+        if (HoldDelayed && delay is not null) return;
         await using var scope = scopes.CreateAsyncScope();
         var handler = scope.ServiceProvider.GetService<IMessageHandler<T>>();
         if (handler is not null) await handler.HandleAsync(message, ct);
@@ -39,6 +43,8 @@ public sealed class ProgrammableConnector(
     bool supportsRepost = false, bool supportsDelete = false) : IConnector, IRepostConnector, IDeleteConnector
 {
     public int Calls { get; private set; }
+    /// <summary>Whether a programmed failure is worth retrying.</summary>
+    public bool Retryable { get; init; } = true;
     public ConnectorDescriptor Describe() =>
         new(platform, platform, true, false, false, null, PostOptionsSchema: postOptionsSchema, SupportsMultipleTargets: supportsMultipleTargets,
             SupportsRepost: supportsRepost, SupportsDelete: supportsDelete);
@@ -56,7 +62,7 @@ public sealed class ProgrammableConnector(
         LastMediaCount = post.Media.Count;
         LastConfigJson = c.ConfigJson;
         LastTargetId = c.TargetId;
-        return Task.FromResult(succeed ? DeliveryResult.Ok($"ext-{Calls}", "http://x") : DeliveryResult.Fail("boom"));
+        return Task.FromResult(succeed ? DeliveryResult.Ok($"ext-{Calls}", "http://x") : DeliveryResult.Fail("boom", Retryable));
     }
 
     public int RepostCalls { get; private set; }

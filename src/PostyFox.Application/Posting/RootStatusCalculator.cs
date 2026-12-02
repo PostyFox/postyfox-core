@@ -26,8 +26,9 @@ public static class RootStatusCalculator
         }
 
         // Still in progress: once any target has entered delivery (or reached a terminal
-        // state) the post as a whole is "delivering"; otherwise it is generating or queued.
-        if (targets.Any(t => t.Status is TargetStatus.Delivering or TargetStatus.Delivered or TargetStatus.Failed))
+        // state) the post as a whole is "delivering"; otherwise it is generating or queued. A target
+        // waiting to retry is Ready again, but its attempts show it has entered delivery.
+        if (targets.Any(t => t.Status is TargetStatus.Delivering or TargetStatus.Delivered or TargetStatus.Failed || t.Attempts > 0))
             return PostRootStatus.Delivering;
         if (targets.Any(t => t.Status is TargetStatus.Generating or TargetStatus.Ready))
             return PostRootStatus.Generating;

@@ -39,6 +39,18 @@ public class HttpConnectorTests
         Assert.EndsWith("/connectors/BlueSky/deliver", handler.LastRequest.RequestUri!.ToString());
     }
 
+    [Theory]
+    [InlineData("{\"success\":false,\"error\":\"too long\",\"retryable\":false}", false)]
+    [InlineData("{\"success\":false,\"error\":\"too long\"}", true)]
+    public async Task Deliver_failure_is_retryable_unless_the_connector_says_not(string response, bool retryable)
+    {
+        var result = await New(new StubHttpHandler(HttpStatusCode.OK, response)).DeliverAsync(Ctx(), Post());
+
+        Assert.False(result.Success);
+        Assert.Equal("too long", result.Error);
+        Assert.Equal(retryable, result.Retryable);
+    }
+
     [Fact]
     public async Task Deliver_sends_media_refs_with_alt_not_bytes()
     {

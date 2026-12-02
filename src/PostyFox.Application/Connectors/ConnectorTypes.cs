@@ -332,11 +332,14 @@ public static partial class MediaRefValidation
     private static partial Regex HexColour();
 }
 
-/// <summary>Outcome of a delivery attempt.</summary>
-public sealed record DeliveryResult(bool Success, string? ExternalId, string? ExternalUrl, string? Error)
+/// <summary>
+/// Outcome of a delivery attempt. <paramref name="Retryable"/> is false when the platform rejected the
+/// content itself, so sending it again can't succeed.
+/// </summary>
+public sealed record DeliveryResult(bool Success, string? ExternalId, string? ExternalUrl, string? Error, bool Retryable = true)
 {
     public static DeliveryResult Ok(string? externalId, string? externalUrl = null) => new(true, externalId, externalUrl, null);
-    public static DeliveryResult Fail(string error) => new(false, null, null, error);
+    public static DeliveryResult Fail(string error, bool retryable = true) => new(false, null, null, error, retryable);
 }
 
 /// <summary>
