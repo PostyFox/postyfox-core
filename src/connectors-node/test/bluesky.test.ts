@@ -685,3 +685,19 @@ test("bluesky refresh renews OAuth sessions only", async () => {
   );
   assert.equal(ok.calls.filter((c) => c.op === "refresh").length, 1);
 });
+
+test("bluesky deliver marks only a rejected record as not retryable", async () => {
+  const xrpc = (status: number, error: string) => Object.assign(new Error("grapheme too big"), { status, error });
+  const deliver = (over: Partial<BlueskyAgentLike>) => new BlueskyConnector(() => fakeAgent(over)).deliver(ctx, post);
+
+  const rejected = await deliver({ async post() { throw xrpc(400, "InvalidRequest"); } });
+  assert.equal(rejected.success, false);
+  assert.equal(rejected.retryable, false);
+
+  const unavailable = await deliver({ async post() { throw xrpc(502, "UpstreamFailure"); } });
+  assert.equal(unavailable.retryable, undefined);
+
+  // Same error before the record is written (e.g. signing in) isn't about the content.
+  const login = await deliver({ async login() { throw xrpc(400, "InvalidRequest"); } });
+  assert.equal(login.retryable, undefined);
+});

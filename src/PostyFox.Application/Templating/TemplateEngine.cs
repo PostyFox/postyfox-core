@@ -55,6 +55,17 @@ public sealed partial class TemplateEngine : ITemplateEngine
             ? 0
             : ContentLength(request.Platform, advertisingLine) + AdvertisingSeparator.Length;
 
+        // Left off rather than pushing an otherwise acceptable post over the platform's cap.
+        if (advertisingLine is not null && request.MaxContentLength is { } cap)
+        {
+            var authored = Substitute(rawBody, WithTagsVariable(request.Variables, string.Empty));
+            if (ContentLength(request.Platform, authored) + advertisingCost > cap)
+            {
+                advertisingLine = null;
+                advertisingCost = 0;
+            }
+        }
+
         int tagsOmitted;
         IReadOnlyList<string> deliveredTags;
         string bodyWithTags;

@@ -265,6 +265,23 @@ public class TemplateEngineTests
     }
 
     [Fact]
+    public void Render_advertising_line_is_dropped_when_it_would_exceed_the_cap()
+    {
+        const string visibleLine = "\n\nSent using PostyFox";
+        var req = new RenderRequest("BlueSky", null, new string('a', 300 - visibleLine.Length), new Dictionary<string, string>(),
+            [], [], SupportsTags: false, MaxContentLength: 300, IncludeAdvertisingLine: true);
+        Assert.EndsWith("Sent using [PostyFox](https://postyfox.com)", _engine.Render(req).Body);
+
+        var over = req with { MarkdownBody = req.MarkdownBody + "a" };
+        Assert.Equal(over.MarkdownBody, _engine.Render(over).Body);
+
+        // The line's room goes back to the tags.
+        var tagged = _engine.Render(over with { Tags = ["tag"] });
+        Assert.Equal(over.MarkdownBody + "\n\n#tag", tagged.Body);
+        Assert.Equal(0, tagged.TagsOmitted);
+    }
+
+    [Fact]
     public void Render_bluesky_budget_counts_only_visible_link_and_advertising_text()
     {
         // Bluesky shows "[site](url)" as "site" and the strapline as "Sent using PostyFox" (19 chars),

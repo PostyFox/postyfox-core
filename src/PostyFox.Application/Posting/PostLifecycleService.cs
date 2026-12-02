@@ -22,7 +22,7 @@ public enum CancelOutcome
 /// </summary>
 public sealed class PostLifecycleService(IAppDbContext db, PostPayloadCleaner payloadCleaner, IClock clock)
 {
-    /// <summary>Target states that haven't been handed to the platform yet, so are safe to cancel.</summary>
+    /// <summary>Target states with nothing in flight to the platform (a target waiting to retry is Ready), so safe to cancel.</summary>
     private static readonly TargetStatus[] Cancellable =
         [TargetStatus.Queued, TargetStatus.Generating, TargetStatus.Ready];
 

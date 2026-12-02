@@ -32,7 +32,8 @@ public sealed record RenderRequest(
     /// </summary>
     IReadOnlyDictionary<string, string>? TextTemplateValues = null,
     /// <summary>
-    /// Appends the "Sent using PostyFox" line (linking to postyfox.com) after the body and any
+    /// Unless it would take the post over <c>MaxContentLength</c>,
+    /// appends the "Sent using PostyFox" line (linking to postyfox.com) after the body and any
     /// woven-in tags, in a form suited to <see cref="Platform"/>. The character-limit budget for
     /// inline hashtags is reduced to leave room for it.
     /// </summary>

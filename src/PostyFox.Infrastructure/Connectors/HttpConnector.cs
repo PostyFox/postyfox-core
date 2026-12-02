@@ -143,7 +143,9 @@ public sealed class HttpConnector(
             return DeliveryResult.Ok(
                 res.Value.TryGetProperty("externalId", out var id) ? id.GetString() : null,
                 res.Value.TryGetProperty("externalUrl", out var url) ? url.GetString() : null);
-        return DeliveryResult.Fail(res.Value.TryGetProperty("error", out var e) ? e.GetString() ?? "delivery failed" : "delivery failed");
+        return DeliveryResult.Fail(
+            res.Value.TryGetProperty("error", out var e) ? e.GetString() ?? "delivery failed" : "delivery failed",
+            retryable: !res.Value.TryGetProperty("retryable", out var r) || r.ValueKind != JsonValueKind.False);
     }
 
     /// <summary>
