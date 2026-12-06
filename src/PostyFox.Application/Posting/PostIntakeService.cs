@@ -64,8 +64,9 @@ public sealed class PostIntakeService(
         ApplyContent(post, request);
         // Throws ConnectorValidationException before anything is persisted if a target's options fail,
         // or if a target's platform requires tags/media and none are being sent.
+        var reposters = await ResolveRepostersAsync(userId, request.TargetAutomations, ct);
         post.Targets = BuildTargets(post.Id, resolved, request.TargetOptions, request.TargetIncludeTags,
-            request.TargetRating, request.TargetAutomations, request.Tags, (request.Media ?? []).Count > 0, now);
+            request.TargetRating, request.TargetAutomations, reposters, request.Tags, (request.Media ?? []).Count > 0, now);
 
         // From here on, every log in this request carries the PostId (see PostIdLogEnricher), so a
         // user can hand a dev the post id from the UI and the dev finds the intake telemetry too.
@@ -163,7 +164,8 @@ public sealed class PostIntakeService(
         var hasMedia = (Json.Deserialize<List<MediaRef>>(post.MediaManifestJson) ?? []).Count > 0;
 
         var now = clock.UtcNow;
-        var targets = BuildTargets(post.Id, resolved, targetOptions, targetIncludeTags, targetRating, targetAutomations, tags, hasMedia, now);
+        var reposters = await ResolveRepostersAsync(userId, targetAutomations, ct);
+        var targets = BuildTargets(post.Id, resolved, targetOptions, targetIncludeTags, targetRating, targetAutomations, reposters, tags, hasMedia, now);
         // Explicit Add rather than post.Targets.Add(...): post is already tracked (loaded above), so
         // navigation fixup alone leaves these client-keyed entities Modified instead of Added: EF has
         // no other way to tell a manually-assigned Guid key apart from an existing row's.
@@ -263,6 +265,22 @@ public sealed class PostIntakeService(
         return resolved;
     }
 
+    /// <summary>
+    /// The user's enabled connectors named as reposters (<see cref="AutomationRequest.ByConnectorId"/>),
+    /// by id. One that isn't theirs or is disabled is missing, and fails validation in <see cref="BuildAutomation"/>.
+    /// </summary>
+    private async Task<Dictionary<Guid, string>> ResolveRepostersAsync(
+        string userId, IReadOnlyDictionary<Guid, IReadOnlyList<AutomationRequest>>? targetAutomations, CancellationToken ct)
+    {
+        var ids = (targetAutomations?.Values ?? []).SelectMany(r => r)
+            .Select(r => r.ByConnectorId).OfType<Guid>().Distinct().ToList();
+        if (ids.Count == 0) return [];
+        return await db.UserConnectors
+            .Where(c => c.UserId == userId && c.Enabled && ids.Contains(c.Id))
+            .Select(c => new { c.Id, c.ServiceDefinition!.Platform })
+            .ToDictionaryAsync(c => c.Id, c => c.Platform, ct);
+    }
+
     /// <summary>Builds one <see cref="PostTarget"/> per resolved destination, validating its per-submission options.</summary>
     /// <exception cref="ConnectorValidationException">
     /// A target's options fail its platform's schema, or its platform requires tags/media and none
@@ -275,6 +293,7 @@ public sealed class PostIntakeService(
         IReadOnlyDictionary<Guid, bool>? targetIncludeTags,
         IReadOnlyDictionary<Guid, ContentRating>? targetRating,
         IReadOnlyDictionary<Guid, IReadOnlyList<AutomationRequest>>? targetAutomations,
+        IReadOnlyDictionary<Guid, string> reposters,
         IReadOnlyList<string>? tags,
         bool hasMedia,
         DateTimeOffset now)
@@ -333,7 +352,7 @@ public sealed class PostIntakeService(
 
             if (targetAutomations?.TryGetValue(destination.SelectionId, out var requests) == true)
                 foreach (var request in requests)
-                    target.Automations.Add(BuildAutomation(target.Id, destination.DisplayName, descriptor, request, now));
+                    target.Automations.Add(BuildAutomation(target.Id, destination, descriptor, request, reposters, now));
 
             targets.Add(target);
         }
@@ -346,11 +365,14 @@ public sealed class PostIntakeService(
     /// the sweeper/execution handler never has to deal with a rule that can never run.
     /// </summary>
     /// <exception cref="ConnectorValidationException">
-    /// The target's platform doesn't declare the requested action, or the delay isn't positive.
+    /// The target's platform doesn't declare the requested action, the delay isn't positive, or the
+    /// reposting connector isn't one of the user's on the target's repost network.
     /// </exception>
-    private static PostTargetAutomation BuildAutomation(
-        Guid targetId, string displayName, ConnectorDescriptor? descriptor, AutomationRequest request, DateTimeOffset now)
+    private PostTargetAutomation BuildAutomation(
+        Guid targetId, ResolvedDestination destination, ConnectorDescriptor? descriptor, AutomationRequest request,
+        IReadOnlyDictionary<Guid, string> reposters, DateTimeOffset now)
     {
+        var displayName = destination.DisplayName;
         var supported = request.Action switch
         {
             AutomationAction.Repost => descriptor?.SupportsRepost ?? false,
@@ -363,6 +385,8 @@ public sealed class PostIntakeService(
                 : Messages.DeleteAutomationNotSupported, displayName));
         if (request.DelayHours <= 0)
             throw new ConnectorValidationException(string.Format(CultureInfo.CurrentCulture, Messages.AutomationDelayInvalid, displayName));
+        if (request.ByConnectorId is { } byId && !CanRepostFrom(byId, destination, descriptor, request, reposters))
+            throw new ConnectorValidationException(string.Format(CultureInfo.CurrentCulture, Messages.RepostAccountInvalid, displayName));
 
         return new PostTargetAutomation
         {
@@ -370,9 +394,22 @@ public sealed class PostIntakeService(
             PostTargetId = targetId,
             Action = request.Action,
             DelayHours = request.DelayHours,
+            ByConnectorId = request.ByConnectorId,
             Status = AutomationStatus.Pending,
             CreatedAt = now
         };
+    }
+
+    /// <summary>A repost by another of the user's connectors on the same network as the target's.</summary>
+    private bool CanRepostFrom(
+        Guid byId, ResolvedDestination destination, ConnectorDescriptor? descriptor, AutomationRequest request,
+        IReadOnlyDictionary<Guid, string> reposters)
+    {
+        if (request.Action != AutomationAction.Repost || byId == destination.ConnectorId) return false;
+        if (descriptor?.RepostNetwork is not { } network || !reposters.TryGetValue(byId, out var platform)) return false;
+        if (!registry.TryGet(platform, out var reposter)) return false;
+        var d = reposter.Describe();
+        return d.SupportsRepost && d.RepostNetwork == network;
     }
 
     /// <summary>

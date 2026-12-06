@@ -32,7 +32,7 @@ public sealed class ServiceCatalogService(IAppDbContext db, IConnectorRegistry c
             supportsRepost = false, supportsDelete = false, requiresMedia = false, supportsTextOnly = false;
         int? maxContentLength = null;
         var minTags = 0;
-        string? postOptionsSchema = null;
+        string? postOptionsSchema = null, repostNetwork = null;
         ConnectorWarning? warning = null;
         if (connectors.TryGet(s.Platform, out var connector))
         {
@@ -56,6 +56,7 @@ public sealed class ServiceCatalogService(IAppDbContext db, IConnectorRegistry c
             requiresMedia = d.RequiresMedia;
             supportsTextOnly = d.SupportsTextOnly;
             warning = d.Warning;
+            repostNetwork = d.RepostNetwork;
         }
 
         return new ServiceDefinitionDto(
@@ -63,6 +64,6 @@ public sealed class ServiceCatalogService(IAppDbContext db, IConnectorRegistry c
             supportsTitle, supportsMedia, supportsThreads, maxContentLength, supportsOAuth,
             supportsCookiePairing, supportsRating, requiresRating, supportsTags, requiresTags,
             postOptionsSchema, supportsMultipleTargets, supportsContentWarning,
-            supportsRepost, supportsDelete, requiresMedia, supportsTextOnly, warning, minTags);
+            supportsRepost, supportsDelete, requiresMedia, supportsTextOnly, warning, minTags, repostNetwork);
     }
 }

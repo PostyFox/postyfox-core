@@ -15,6 +15,12 @@ public class PostTargetAutomation
     public double DelayHours { get; set; }
 
     /// <summary>
+    /// For a repost by another of the user's accounts: that account's connector. Null means the
+    /// target's own connector reposts it.
+    /// </summary>
+    public Guid? ByConnectorId { get; set; }
+
+    /// <summary>
     /// When this becomes due: the target's delivery time plus <see cref="DelayHours"/>, set by
     /// <c>DeliverTargetHandler</c> the moment the target actually delivers. Null until then: an
     /// automation on a still-in-flight (or not-yet-due scheduled) post has no fixed due time yet, so

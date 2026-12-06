@@ -136,7 +136,8 @@ public static class ServiceCollectionExtensions
                 // IDeleteConnector implementation and bluesky.ts in connectors-node.
                 SupportsRepost: true,
                 SupportsDelete: true,
-                PostOptionsSchema: BlueskyPostOptionsSchema),
+                PostOptionsSchema: BlueskyPostOptionsSchema,
+                RepostNetwork: "atproto"),
             sp.GetRequiredService<IHttpClientFactory>(),
             sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<NodeConnectorsOptions>>(),
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<HttpConnector>>(),
@@ -376,7 +377,10 @@ public static class ServiceCollectionExtensions
                     // megalodon's client exposes reblogStatus/deleteStatus for every driver this app
                     // uses (see megalodon.ts).
                     SupportsRepost: true,
-                    SupportsDelete: true),
+                    SupportsDelete: true,
+                    // Any account can boost a status from any instance once its own instance has
+                    // looked it up by URL (megalodon.ts).
+                    RepostNetwork: "fediverse"),
                 sp.GetRequiredService<IHttpClientFactory>(),
                 sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<NodeConnectorsOptions>>(),
                 sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<HttpConnector>>(),

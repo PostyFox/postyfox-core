@@ -242,7 +242,7 @@ public sealed class PostFollowUpService(
         foreach (var target in targets)
         {
             // Zero delay marks a rule queued here. Keep only the latest, or an endless repeat grows forever.
-            var queued = target.Automations.Where(a => a.Action == AutomationAction.Repost && a.DelayHours == 0).ToList();
+            var queued = target.Automations.Where(a => a.Action == AutomationAction.Repost && a.DelayHours == 0 && a.ByConnectorId == null).ToList();
             if (queued.Any(a => a.Status == AutomationStatus.Pending)) continue;
             var finished = queued.Select(a => a.Id).ToList();
             await db.PostTargetAutomations.Where(a => finished.Contains(a.Id)).ExecuteDeleteAsync(ct);

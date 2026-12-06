@@ -174,4 +174,31 @@ public class PostStatusServiceGetContentTests
         Assert.Equal(connectorId, rating.Key);
         Assert.Equal(ContentRating.Adult, rating.Value);
     }
+
+    [Fact]
+    public async Task Content_keeps_which_account_reposts_for_post_again()
+    {
+        using var db = TestDbContext.Create();
+        var connectorId = Guid.NewGuid();
+        var reposterId = Guid.NewGuid();
+        var post = new Post { Id = Guid.NewGuid(), UserId = "u1", Title = "t", RootStatus = PostRootStatus.Delivered, CreatedAt = Now, UpdatedAt = Now };
+        var target = new PostTarget
+        {
+            Id = Guid.NewGuid(), ConnectorId = connectorId, Platform = "Mastodon", Status = TargetStatus.Delivered, CreatedAt = Now
+        };
+        target.Automations.Add(new PostTargetAutomation
+        {
+            Id = Guid.NewGuid(), PostTargetId = target.Id, Action = AutomationAction.Repost, DelayHours = 0.25,
+            ByConnectorId = reposterId, CreatedAt = Now
+        });
+        post.Targets.Add(target);
+        db.Posts.Add(post);
+        await db.SaveChangesAsync();
+
+        var content = await New(db).GetContentAsync("u1", post.Id);
+
+        var rule = Assert.Single(content!.TargetAutomations[connectorId]);
+        Assert.Equal(reposterId, rule.ByConnectorId);
+        Assert.Equal(0.25, rule.DelayHours);
+    }
 }

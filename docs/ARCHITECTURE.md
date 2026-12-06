@@ -207,6 +207,7 @@ erDiagram
         guid PostTargetId FK
         string Action "Repost | Delete"
         double DelayHours
+        guid ByConnectorId "reposting account, null = own"
         datetime DueAt
     }
     sequences {
@@ -548,7 +549,13 @@ copies older than a day. The bucket must therefore not be shared between deploym
 that fire a set number of hours after the target delivers. `DeliverTargetHandler` stamps `DueAt` on
 delivery and the worker's `PostAutomationSweeper` enqueues them when due, against connectors that
 implement `IRepostConnector` / `IDeleteConnector`. `DELETE /api/posts/{postId}/automations/{id}`
-cancels a pending rule.
+cancels a pending rule. A repost rule with `ByConnectorId` runs as another of the user's connectors on
+the same `RepostNetwork` (`fediverse` for every Fediverse platform, `atproto` for Bluesky), so one
+account posts and others boost it. Fediverse reposters look the post up by its delivered URL first
+(`/api/v2/search?resolve=true`, or `ap/show` on Misskey-family instances).
+
+`PUT /api/posts/{id}/title` renames a finished post (delivered, partially failed, failed or
+cancelled) for the user's own reference. It never touches what was posted.
 
 **Follow-ups and sequences (issue #36).** A `sequences` row holds reusable steps. Applying one (at
 intake via `sequenceId`, or later via `POST /api/posts/{id}/follow-ups`, which also takes a single

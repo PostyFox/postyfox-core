@@ -75,6 +75,11 @@ export interface MegalodonClientLike {
     data: MegalodonInstance;
   }>;
   reblogStatus(id: string): Promise<{ data: { id?: string; url?: string | null; uri?: string | null } }>;
+  /**
+   * Looks up a status from any instance by its public URL, fetching it into this instance if need
+   * be, and returns its local id (undefined when it can't be found). Set by the client factory.
+   */
+  resolveStatus?(url: string): Promise<string | undefined>;
   unreblogStatus(id: string): Promise<unknown>;
   deleteStatus(id: string): Promise<unknown>;
 }
@@ -166,7 +171,12 @@ interface PendingConnect {
 }
 
 const defaultClientFactory: MegalodonClientFactory = (sns, baseUrl, accessToken) => {
-  const client = generator(sns, baseUrl, accessToken ?? null) as unknown as MegalodonClientLike;
+  const generated = generator(sns, baseUrl, accessToken ?? null);
+  const client = generated as unknown as MegalodonClientLike;
+  client.resolveStatus = async (url) => {
+    const res = await generated.search(url, { type: "statuses", resolve: true, limit: 1 });
+    return res.data.statuses[0]?.id;
+  };
   if (sns === "firefish") {
     // megalodon's firefish driver silently drops the alt text on both uploadMedia and updateMedia,
     // so set the drive file's `comment` via the Misskey-native endpoint (uses the same write:drive
@@ -183,6 +193,18 @@ const defaultClientFactory: MegalodonClientFactory = (sns, baseUrl, accessToken)
         const body = await resp.text().catch(() => "");
         throw new Error(`drive/files/update failed: HTTP ${resp.status}${body ? `: ${body}` : ""}`);
       }
+    };
+    // The firefish driver's search is a text search that never fetches a remote note, so ask the
+    // Misskey-native endpoint to resolve the URL instead.
+    client.resolveStatus = async (url) => {
+      const resp = await fetchWithUserAgent(`${apiBase}/api/ap/show`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ i: accessToken, uri: url }),
+      });
+      if (!resp.ok) return undefined;
+      const body = (await resp.json()) as { type?: string; object?: { id?: string } };
+      return body.type === "Note" ? body.object?.id : undefined;
     };
   }
   return client;
@@ -438,11 +460,19 @@ export class MegalodonConnector implements Connector {
     }
   }
 
-  /** Reposts/reblogs/boosts a status this connector previously delivered (issue #323). */
-  async repost(ctx: ConnectorContext, externalId: string): Promise<DeliverResult> {
+  /**
+   * Reposts/reblogs/boosts a status this connector previously delivered (issue #323), or with
+   * `sourceUrl`, a status another account posted, possibly on another instance.
+   */
+  async repost(ctx: ConnectorContext, externalId: string, sourceUrl?: string): Promise<DeliverResult> {
     try {
       const { instanceUrl, token, sns } = this.parse(ctx);
       const client = this.clientFactory(sns, instanceUrl, token);
+      if (sourceUrl) {
+        const localId = await client.resolveStatus?.(sourceUrl);
+        if (!localId) return { success: false, error: `Couldn't find ${sourceUrl} from ${instanceUrl}` };
+        externalId = localId;
+      }
       // A repeated boost is ignored while the earlier one stands. There usually isn't one, which some
       // servers report as an error.
       await client.unreblogStatus(externalId).catch(() => undefined);

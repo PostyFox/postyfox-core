@@ -137,6 +137,19 @@ public static class PostEndpoints
         .ProducesProblem(StatusCodes.Status409Conflict)
         .Produces(StatusCodes.Status404NotFound);
 
+        group.MapPut("{id:guid}/title", async (Guid id, RenamePostRequest body, ClaimsPrincipal user, PostLifecycleService svc, CancellationToken ct) =>
+            await svc.RenameAsync(user.UserId()!, id, body.Title, ct) switch
+            {
+                RenameOutcome.Renamed => Results.NoContent(),
+                RenameOutcome.NotFinished => Results.Conflict(new { error = Messages.PostTitleNotFinished }),
+                _ => Results.NotFound()
+            })
+        .WithSummary("Rename a finished post")
+        .WithDescription("Changes the title PostyFox shows for a delivered, partially failed, failed or cancelled post. Content already posted to platforms is not changed. 409 for a draft or a post still in flight.")
+        .Produces(StatusCodes.Status204NoContent)
+        .ProducesProblem(StatusCodes.Status409Conflict)
+        .Produces(StatusCodes.Status404NotFound);
+
         group.MapDelete("{id:guid}", async (Guid id, ClaimsPrincipal user, PostLifecycleService svc, CancellationToken ct) =>
             await svc.DeleteAsync(user.UserId()!, id, ct) ? Results.NoContent() : Results.NotFound())
         .WithSummary("Delete a post")

@@ -701,6 +701,79 @@ public class PostIntakeServiceTests
         Assert.Empty(db.Posts);
     }
 
+    // ----- repost from another account --------------------------------------------
+
+    private static async Task<Guid> SeedPlatformConnectorAsync(TestDbContext db, string userId, string platform, bool enabled = true)
+    {
+        if (!db.ServiceDefinitions.Any(s => s.Id == platform))
+            db.ServiceDefinitions.Add(new ServiceDefinition { Id = platform, Name = platform, Platform = platform, Enabled = true });
+        var id = Guid.NewGuid();
+        db.UserConnectors.Add(new UserConnector
+        {
+            Id = id, UserId = userId, ServiceDefinitionId = platform, DisplayName = platform, Enabled = enabled
+        });
+        await db.SaveChangesAsync();
+        return id;
+    }
+
+    private static PostIntakeService NewWithNetworks(TestDbContext db) =>
+        new(db, new FakeObjectStore(), new FakeBus(), new FixedClock(DateTimeOffset.UnixEpoch),
+            new FakeRegistry(
+                new FakeConnector("Mastodon", supportsRepost: true, supportsDelete: true, repostNetwork: "fediverse"),
+                new FakeConnector("Akkoma", supportsRepost: true, repostNetwork: "fediverse"),
+                new FakeConnector("BlueSky", supportsRepost: true, repostNetwork: "atproto")),
+            Microsoft.Extensions.Options.Options.Create(new PipelineOptions()));
+
+    private static CreatePostRequest RepostFrom(Guid target, Guid by, AutomationAction action = AutomationAction.Repost) =>
+        new([target], "Title", "Body", null, null, null, null, null, null,
+            TargetAutomations: new Dictionary<Guid, IReadOnlyList<AutomationRequest>>
+            {
+                [target] = [new AutomationRequest(action, 0.25, by)]
+            });
+
+    [Fact]
+    public async Task Create_stores_a_repost_from_another_account_on_the_same_network()
+    {
+        using var db = TestDbContext.Create();
+        var mastodon = await SeedPlatformConnectorAsync(db, "u1", "Mastodon");
+        var akkoma = await SeedPlatformConnectorAsync(db, "u1", "Akkoma");
+
+        var result = await NewWithNetworks(db).CreateAsync("u1", RepostFrom(mastodon, akkoma));
+
+        Assert.NotNull(result);
+        var automation = Assert.Single(Assert.Single(db.PostTargets).Automations);
+        Assert.Equal(akkoma, automation.ByConnectorId);
+        Assert.Equal(0.25, automation.DelayHours);
+    }
+
+    public enum BadReposter { Itself, OtherNetwork, OtherUser, Disabled, DeleteAction }
+
+    [Theory]
+    [InlineData(BadReposter.Itself)]
+    [InlineData(BadReposter.OtherNetwork)]
+    [InlineData(BadReposter.OtherUser)]
+    [InlineData(BadReposter.Disabled)]
+    [InlineData(BadReposter.DeleteAction)]
+    public async Task Create_rejects_a_repost_from_an_account_that_cannot_repost_it(BadReposter bad)
+    {
+        using var db = TestDbContext.Create();
+        var mastodon = await SeedPlatformConnectorAsync(db, "u1", "Mastodon");
+        var by = bad switch
+        {
+            BadReposter.Itself => mastodon,
+            BadReposter.OtherNetwork => await SeedPlatformConnectorAsync(db, "u1", "BlueSky"),
+            BadReposter.OtherUser => await SeedPlatformConnectorAsync(db, "u2", "Akkoma"),
+            BadReposter.Disabled => await SeedPlatformConnectorAsync(db, "u1", "Akkoma", enabled: false),
+            _ => await SeedPlatformConnectorAsync(db, "u1", "Akkoma"),
+        };
+        var action = bad == BadReposter.DeleteAction ? AutomationAction.Delete : AutomationAction.Repost;
+
+        await Assert.ThrowsAsync<ConnectorValidationException>(() =>
+            NewWithNetworks(db).CreateAsync("u1", RepostFrom(mastodon, by, action)));
+
+        Assert.Empty(db.Posts);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]

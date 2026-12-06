@@ -15,6 +15,16 @@ public enum CancelOutcome
     Cancelled
 }
 
+/// <summary>Outcome of a title change.</summary>
+public enum RenameOutcome
+{
+    /// <summary>No such post for this user.</summary>
+    NotFound,
+    /// <summary>A draft, or a post still going out: its title can still change what gets posted.</summary>
+    NotFinished,
+    Renamed
+}
+
 /// <summary>
 /// User-driven lifecycle actions on a post: cancelling the parts that haven't gone out yet, and
 /// hard-deleting a post entirely. Both are owner-scoped (a userId that doesn't own the post sees
@@ -54,6 +64,23 @@ public sealed class PostLifecycleService(IAppDbContext db, PostPayloadCleaner pa
         post.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
         return CancelOutcome.Cancelled;
+    }
+
+    /// <summary>
+    /// Changes a finished post's title, for the user's own reference. Content already posted is not
+    /// touched, and nothing still pending reads the title.
+    /// </summary>
+    public async Task<RenameOutcome> RenameAsync(string userId, Guid postId, string? title, CancellationToken ct = default)
+    {
+        var post = await db.Posts.FirstOrDefaultAsync(p => p.Id == postId && p.UserId == userId, ct);
+        if (post is null) return RenameOutcome.NotFound;
+        if (post.RootStatus == PostRootStatus.Draft || PostStatusService.ActiveStatuses.Contains(post.RootStatus))
+            return RenameOutcome.NotFinished;
+
+        post.Title = title?.Trim() ?? string.Empty;
+        post.UpdatedAt = clock.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return RenameOutcome.Renamed;
     }
 
     /// <summary>
