@@ -66,9 +66,70 @@ public class AutomationPipelineTests
         Assert.Equal(AutomationStatus.Pending, automation.Status); // still waiting on a delivery that will never come
     }
 
+    [Fact]
+    public async Task Repost_from_another_account_runs_as_that_account_with_the_posts_link()
+    {
+        var mastodon = new ProgrammableConnector("Mastodon", succeed: true, supportsRepost: true, repostNetwork: "fediverse");
+        var akkoma = new ProgrammableConnector("Akkoma", succeed: true, supportsRepost: true, repostNetwork: "fediverse");
+        using var h = new PipelineHarness(mastodon, akkoma);
+        var target = await h.SeedConnectorAsync("u1", "Mastodon");
+        var reposter = await h.SeedConnectorAsync("u1", "Akkoma");
+
+        using (var scope = h.Services.CreateScope())
+        {
+            var intake = scope.ServiceProvider.GetRequiredService<PostIntakeService>();
+            Assert.NotNull(await intake.CreateAsync("u1", new CreatePostRequest(
+                [target], "Title", "Hello", null, null, null, null, null, null,
+                TargetAutomations: new Dictionary<Guid, IReadOnlyList<AutomationRequest>>
+                {
+                    [target] = [new AutomationRequest(AutomationAction.Repost, 5.0 / 60, reposter)]
+                })));
+        }
+        var automation = await h.InScopeAsync(db => db.PostTargetAutomations.Include(a => a.PostTarget).AsNoTracking().FirstAsync());
+        Assert.NotNull(automation.DueAt);
+
+        using (var scope = h.Services.CreateScope())
+        {
+            var handler = scope.ServiceProvider.GetRequiredService<IMessageHandler<ExecuteAutomationCommand>>();
+            await handler.HandleAsync(new ExecuteAutomationCommand
+            {
+                PostId = automation.PostTarget!.PostId, TargetId = automation.PostTargetId, AutomationId = automation.Id
+            }, default);
+        }
+
+        Assert.Equal(0, mastodon.RepostCalls);
+        Assert.Equal(1, akkoma.RepostCalls);
+        Assert.Equal(reposter, akkoma.LastRepostConnectorId);
+        Assert.Equal(automation.PostTarget!.ExternalId, akkoma.LastRepostExternalId);
+        Assert.Equal("http://x", akkoma.LastRepostSourceUrl);
+        var reloaded = await h.InScopeAsync(db => db.PostTargetAutomations.AsNoTracking().FirstAsync());
+        Assert.Equal(AutomationStatus.Done, reloaded.Status);
+    }
+
+    [Fact]
+    public async Task Repost_from_another_account_fails_when_that_account_was_disabled()
+    {
+        var mastodon = new ProgrammableConnector("Mastodon", succeed: true, supportsRepost: true, repostNetwork: "fediverse");
+        var akkoma = new ProgrammableConnector("Akkoma", succeed: true, supportsRepost: true, repostNetwork: "fediverse");
+        using var h = new PipelineHarness(mastodon, akkoma);
+        var reposter = await h.SeedConnectorAsync("u1", "Akkoma", enabled: false);
+        var (post, target, automation) = await SeedDeliveredAsync(h, AutomationAction.Repost, reposter);
+
+        using (var scope = h.Services.CreateScope())
+        {
+            var handler = scope.ServiceProvider.GetRequiredService<IMessageHandler<ExecuteAutomationCommand>>();
+            await handler.HandleAsync(new ExecuteAutomationCommand { PostId = post.Id, TargetId = target.Id, AutomationId = automation.Id }, default);
+        }
+
+        Assert.Equal(0, akkoma.RepostCalls);
+        var reloaded = await h.InScopeAsync(db => db.PostTargetAutomations.AsNoTracking().FirstAsync());
+        Assert.Equal(AutomationStatus.Failed, reloaded.Status);
+        Assert.NotNull(reloaded.Error);
+    }
+
     /// <summary>Seeds a delivered target with one due automation rule, bypassing intake/scheduling.</summary>
     private static async Task<(Post post, PostTarget target, PostTargetAutomation automation)> SeedDeliveredAsync(
-        PipelineHarness h, AutomationAction action)
+        PipelineHarness h, AutomationAction action, Guid? byConnectorId = null)
     {
         var post = new Post { Id = Guid.NewGuid(), UserId = "u1", RootStatus = PostRootStatus.Delivered };
         var target = new PostTarget
@@ -77,7 +138,7 @@ public class AutomationPipelineTests
         };
         var automation = new PostTargetAutomation
         {
-            Id = Guid.NewGuid(), PostTargetId = target.Id, Action = action, DelayHours = 6,
+            Id = Guid.NewGuid(), PostTargetId = target.Id, Action = action, DelayHours = 6, ByConnectorId = byConnectorId,
             DueAt = DateTimeOffset.UtcNow.AddHours(-1), Status = AutomationStatus.Pending
         };
         await h.InScopeAsync(async db =>

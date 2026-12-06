@@ -589,6 +589,42 @@ test("megalodon repost failure when the client throws", async () => {
   assert.equal(result.error, "status not found");
 });
 
+test("megalodon repost of another account's status boosts the id its URL resolves to here", async () => {
+  const calls: string[] = [];
+  const client = fakeClient({
+    async resolveStatus(url) {
+      calls.push(`resolve ${url}`);
+      return "local-7";
+    },
+    async reblogStatus(id) {
+      calls.push(`boost ${id}`);
+      return { data: { id: "8" } };
+    },
+  });
+  const result = await build(client).repost!(ctx, "42", "https://other.example/@bob/42");
+
+  assert.equal(result.success, true);
+  assert.deepEqual(calls, ["resolve https://other.example/@bob/42", "boost local-7"]);
+});
+
+test("megalodon repost of another account's status fails when its URL doesn't resolve", async () => {
+  let boosted = false;
+  const client = fakeClient({
+    async resolveStatus() {
+      return undefined;
+    },
+    async reblogStatus() {
+      boosted = true;
+      return { data: { id: "8" } };
+    },
+  });
+  const result = await build(client).repost!(ctx, "42", "https://other.example/@bob/42");
+
+  assert.equal(result.success, false);
+  assert.ok(result.error?.includes("https://other.example/@bob/42"));
+  assert.equal(boosted, false);
+});
+
 test("megalodon deleteRemote deletes the given status id", async () => {
   let seenId: string | undefined;
   const client = fakeClient({

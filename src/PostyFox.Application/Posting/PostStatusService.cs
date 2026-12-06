@@ -34,7 +34,7 @@ public sealed class PostStatusService(IAppDbContext db, IClock clock, IOptions<R
                     : 0,
                 t.Rating,
                 t.Automations
-                    .Select(a => new PostTargetAutomationDto(a.Id, a.Action, a.DelayHours, a.DueAt, a.Status, a.Error, a.ExecutedAt))
+                    .Select(a => new PostTargetAutomationDto(a.Id, a.Action, a.DelayHours, a.DueAt, a.Status, a.Error, a.ExecutedAt, a.ByConnectorId))
                     .ToList()))
             .ToList();
 
@@ -44,7 +44,7 @@ public sealed class PostStatusService(IAppDbContext db, IClock clock, IOptions<R
                 f.Id, Json.Deserialize<SequenceStep>(f.StepJson)!, f.Status, f.NextRunAt, f.RunCount, f.LastPostId, f.Error))
             .ToList();
 
-        return new PostStatusDto(post.Id, post.RootStatus, targets, post.ParentPostId, followUps);
+        return new PostStatusDto(post.Id, post.RootStatus, targets, post.ParentPostId, followUps, post.Title);
     }
 
     /// <summary>
@@ -137,7 +137,7 @@ public sealed class PostStatusService(IAppDbContext db, IClock clock, IOptions<R
                 .Select(t => (SelectionId: SelectionId(t),
                     Requests: (IReadOnlyList<AutomationRequest>)t.Automations
                         .Where(a => a.DelayHours > 0) // zero: queued by a follow-up, not chosen by the author
-                        .Select(a => new AutomationRequest(a.Action, a.DelayHours)).ToList()))
+                        .Select(a => new AutomationRequest(a.Action, a.DelayHours, a.ByConnectorId)).ToList()))
                 .GroupBy(x => x.SelectionId)
                 .ToDictionary(g => g.Key, g => g.First().Requests));
     }

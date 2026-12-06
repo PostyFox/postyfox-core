@@ -154,9 +154,9 @@ public sealed class HttpConnector(
     /// wired unconditionally (like <see cref="ILimitsConnector"/>) since the Node service itself is the
     /// authority on whether the platform actually supports it.
     /// </summary>
-    public async Task<DeliveryResult> RepostAsync(ConnectorContext context, string externalId, CancellationToken ct = default)
+    public async Task<DeliveryResult> RepostAsync(ConnectorContext context, string externalId, string? sourceUrl = null, CancellationToken ct = default)
     {
-        var payload = new { context = await CtxAsync(context, ct), externalId };
+        var payload = new { context = await CtxAsync(context, ct), externalId, sourceUrl };
         var res = await PostAsync("repost", payload, ct);
         if (res is null) return DeliveryResult.Fail("connectors-node unavailable");
         await PersistRefreshedSecretAsync(context, res.Value, ct);

@@ -127,6 +127,32 @@ test("POST /repost forwards to the connector and returns its result", async () =
   await app.close();
 });
 
+test("POST /repost passes sourceUrl through for a repost from another account", async () => {
+  const seen: unknown[] = [];
+  const r: ConnectorRegistry = new Map();
+  r.set("mastodon", {
+    ...stubConnector,
+    async repost(_ctx, externalId, sourceUrl) {
+      seen.push(externalId, sourceUrl);
+      return { success: true };
+    },
+  });
+  const app = buildServer({ internalToken: "secret", registry: r });
+  const res = await app.inject({
+    method: "POST",
+    url: "/connectors/mastodon/repost",
+    headers: { "x-internal-token": "secret" },
+    payload: {
+      context: { connectorId: "c", userId: "u", configJson: "{}", secretJson: null, targetId: null },
+      externalId: "1",
+      sourceUrl: "https://other.example/@bob/1",
+    },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(seen, ["1", "https://other.example/@bob/1"]);
+  await app.close();
+});
+
 test("POST /repost returns 400 when the connector doesn't support it", async () => {
   const app = buildServer({ internalToken: "secret", registry: registryWith("bluesky") });
   const res = await app.inject({

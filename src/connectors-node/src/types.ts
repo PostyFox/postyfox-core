@@ -119,9 +119,10 @@ export interface Connector {
   getLimits?(ctx: ConnectorContext): Promise<ConnectorLimits>;
   /**
    * Present when the connector can repost/reblog/boost one of its own already-delivered posts
-   * (issue #323's "repost after X hours"). `externalId` is whatever `deliver` returned.
+   * (issue #323's "repost after X hours"). `externalId` is whatever `deliver` returned. With
+   * `sourceUrl` (that delivery's public link), the post belongs to another account the user owns.
    */
-  repost?(ctx: ConnectorContext, externalId: string): Promise<DeliverResult>;
+  repost?(ctx: ConnectorContext, externalId: string, sourceUrl?: string): Promise<DeliverResult>;
   /**
    * Present when the connector can delete one of its own already-delivered posts from the platform
    * (issue #323's "delete after X hours"). `externalId` is whatever `deliver` returned.

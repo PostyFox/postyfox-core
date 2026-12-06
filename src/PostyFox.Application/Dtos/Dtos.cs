@@ -82,7 +82,9 @@ public sealed record ServiceDefinitionDto(
     /// The fewest tags a delivery needs when <see cref="RequiresTags"/> applies (see
     /// <see cref="Connectors.ConnectorDescriptor.MinTags"/>); 0 when tags aren't required.
     /// </summary>
-    int MinTags = 0);
+    int MinTags = 0,
+    /// <summary>See <see cref="Connectors.ConnectorDescriptor.RepostNetwork"/>.</summary>
+    string? RepostNetwork = null);
 
 public sealed record UserConnectorDto(
     Guid Id, string ServiceDefinitionId, string Platform, string DisplayName, string ConfigJson, bool Enabled,
@@ -263,7 +265,11 @@ public sealed record CreatePostResponse(Guid PostId, PostRootStatus RootStatus);
 /// One "do X after Y hours" automation rule requested for a target (issue #323): repost/reblog it,
 /// or delete it from the platform, once it's been delivered that long.
 /// </summary>
-public sealed record AutomationRequest(AutomationAction Action, double DelayHours);
+/// <param name="ByConnectorId">
+/// Repost from another of the user's connectors on the same <see cref="Connectors.ConnectorDescriptor.RepostNetwork"/>
+/// instead of the target's own. Repost only.
+/// </param>
+public sealed record AutomationRequest(AutomationAction Action, double DelayHours, Guid? ByConnectorId = null);
 
 /// <summary>A requested automation rule and its current state (see <see cref="Domain.Entities.PostTargetAutomation"/>).</summary>
 public sealed record PostTargetAutomationDto(
@@ -274,7 +280,9 @@ public sealed record PostTargetAutomationDto(
     DateTimeOffset? DueAt,
     AutomationStatus Status,
     string? Error,
-    DateTimeOffset? ExecutedAt);
+    DateTimeOffset? ExecutedAt,
+    /// <summary>The connector reposting from another account, or null for the target's own.</summary>
+    Guid? ByConnectorId = null);
 
 /// <summary>One follow-up step (issue #36). Delay and repeats count from the parent post's delivery.</summary>
 public sealed record SequenceStep(
@@ -301,6 +309,9 @@ public sealed record SequenceDto(Guid Id, string Name, IReadOnlyList<SequenceSte
 public sealed record SequenceUpsertRequest(Guid? Id, string Name, IReadOnlyList<SequenceStep> Steps);
 
 /// <summary>Attaches follow-ups to a post: a saved sequence's steps, or a single step.</summary>
+/// <summary>A new title for a finished post. Only PostyFox's record changes, not what was posted.</summary>
+public sealed record RenamePostRequest(string? Title);
+
 public sealed record AddFollowUpsRequest(Guid? SequenceId = null, SequenceStep? Step = null);
 
 /// <summary>A follow-up attached to a post and its current state.</summary>
@@ -338,7 +349,8 @@ public sealed record PostTargetStatusDto(
     IReadOnlyList<PostTargetAutomationDto>? Automations = null);
 public sealed record PostStatusDto(Guid PostId, PostRootStatus RootStatus, IReadOnlyList<PostTargetStatusDto> Targets,
     Guid? ParentPostId = null,
-    IReadOnlyList<PostFollowUpDto>? FollowUps = null);
+    IReadOnlyList<PostFollowUpDto>? FollowUps = null,
+    string? Title = null);
 
 /// <summary>The user-authored content of a post, shaped to re-seed the compose form ("post again").</summary>
 public sealed record PostContentDto(

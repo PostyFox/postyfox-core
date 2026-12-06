@@ -40,14 +40,14 @@ public sealed class FakeObjectStore : IObjectStore
 
 public sealed class ProgrammableConnector(
     string platform, bool succeed, string? postOptionsSchema = null, bool supportsMultipleTargets = false,
-    bool supportsRepost = false, bool supportsDelete = false) : IConnector, IRepostConnector, IDeleteConnector
+    bool supportsRepost = false, bool supportsDelete = false, string? repostNetwork = null) : IConnector, IRepostConnector, IDeleteConnector
 {
     public int Calls { get; private set; }
     /// <summary>Whether a programmed failure is worth retrying.</summary>
     public bool Retryable { get; init; } = true;
     public ConnectorDescriptor Describe() =>
         new(platform, platform, true, false, false, null, PostOptionsSchema: postOptionsSchema, SupportsMultipleTargets: supportsMultipleTargets,
-            SupportsRepost: supportsRepost, SupportsDelete: supportsDelete);
+            SupportsRepost: supportsRepost, SupportsDelete: supportsDelete, RepostNetwork: repostNetwork);
     public Task<AuthState> IsAuthenticatedAsync(ConnectorContext c, CancellationToken t = default) => Task.FromResult(new AuthState(true));
     public Task<IReadOnlyList<ConnectorTarget>> ListTargetsAsync(ConnectorContext c, CancellationToken t = default)
         => Task.FromResult<IReadOnlyList<ConnectorTarget>>([]);
@@ -67,10 +67,14 @@ public sealed class ProgrammableConnector(
 
     public int RepostCalls { get; private set; }
     public string? LastRepostExternalId { get; private set; }
-    public Task<DeliveryResult> RepostAsync(ConnectorContext c, string externalId, CancellationToken t = default)
+    public string? LastRepostSourceUrl { get; private set; }
+    public Guid? LastRepostConnectorId { get; private set; }
+    public Task<DeliveryResult> RepostAsync(ConnectorContext c, string externalId, string? sourceUrl = null, CancellationToken t = default)
     {
         RepostCalls++;
         LastRepostExternalId = externalId;
+        LastRepostSourceUrl = sourceUrl;
+        LastRepostConnectorId = c.ConnectorId;
         return Task.FromResult(succeed ? DeliveryResult.Ok($"repost-{RepostCalls}", "http://x/repost") : DeliveryResult.Fail("repost boom"));
     }
 

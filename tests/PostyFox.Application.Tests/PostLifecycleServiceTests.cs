@@ -32,6 +32,63 @@ public class PostLifecycleServiceTests
         return post;
     }
 
+    // ----- rename -------------------------------------------------------------
+
+    [Theory]
+    [InlineData(PostRootStatus.Delivered)]
+    [InlineData(PostRootStatus.PartiallyFailed)]
+    [InlineData(PostRootStatus.Failed)]
+    [InlineData(PostRootStatus.Cancelled)]
+    public async Task Rename_changes_a_finished_posts_title_and_nothing_else(PostRootStatus status)
+    {
+        using var db = TestDbContext.Create();
+        var post = await SeedAsync(db, "u1", ("DiscordWH", TargetStatus.Delivered));
+        post.RootStatus = status;
+        post.UpdatedAt = Now.AddDays(-1);
+        await db.SaveChangesAsync();
+
+        var outcome = await New(db, new FakeObjectStore()).RenameAsync("u1", post.Id, "  What this was about  ");
+
+        Assert.Equal(RenameOutcome.Renamed, outcome);
+        var reloaded = db.Posts.Single();
+        Assert.Equal("What this was about", reloaded.Title);
+        Assert.Equal(status, reloaded.RootStatus);
+        Assert.Equal(Now, reloaded.UpdatedAt);
+        Assert.Equal(TargetStatus.Delivered, db.PostTargets.Single().Status);
+    }
+
+    [Theory]
+    [InlineData(PostRootStatus.Draft)]
+    [InlineData(PostRootStatus.Queued)]
+    [InlineData(PostRootStatus.Generating)]
+    [InlineData(PostRootStatus.Delivering)]
+    public async Task Rename_refuses_a_post_whose_title_can_still_be_posted(PostRootStatus status)
+    {
+        using var db = TestDbContext.Create();
+        var post = await SeedAsync(db, "u1", ("DiscordWH", TargetStatus.Queued));
+        post.RootStatus = status;
+        await db.SaveChangesAsync();
+
+        var outcome = await New(db, new FakeObjectStore()).RenameAsync("u1", post.Id, "new");
+
+        Assert.Equal(RenameOutcome.NotFinished, outcome);
+        Assert.Equal("t", db.Posts.Single().Title);
+    }
+
+    [Fact]
+    public async Task Rename_of_another_users_post_is_not_found()
+    {
+        using var db = TestDbContext.Create();
+        var post = await SeedAsync(db, "u1", ("DiscordWH", TargetStatus.Delivered));
+        post.RootStatus = PostRootStatus.Delivered;
+        await db.SaveChangesAsync();
+
+        var outcome = await New(db, new FakeObjectStore()).RenameAsync("u2", post.Id, "new");
+
+        Assert.Equal(RenameOutcome.NotFound, outcome);
+        Assert.Equal("t", db.Posts.Single().Title);
+    }
+
     // ----- cancel -------------------------------------------------------------
 
     [Fact]

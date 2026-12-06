@@ -495,4 +495,30 @@ public class PostEndpointsTests(CustomWebApplicationFactory factory) : IClassFix
         db.SaveChanges();
         return id;
     }
+
+    [Fact]
+    public async Task Title_of_a_finished_post_can_be_changed_but_not_a_draft_or_queued_one()
+    {
+        async Task<Guid> Create(bool isDraft) => (await (await _client.PostAsJsonAsync("/api/posts",
+            new { targets = new[] { factory.SeededConnectorId }, title = "Old", isDraft }))
+            .Content.ReadFromJsonAsync<CreatePostResponse>())!.PostId;
+        var draft = await Create(isDraft: true);
+        var queued = await Create(isDraft: false);
+        var delivered = await Create(isDraft: false);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.Posts.SingleAsync(p => p.Id == delivered)).RootStatus = PostRootStatus.Delivered;
+            await db.SaveChangesAsync();
+        }
+
+        var body = new RenamePostRequest("What it was about");
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PutAsJsonAsync($"/api/posts/{delivered}/title", body)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.PutAsJsonAsync($"/api/posts/{draft}/title", body)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.PutAsJsonAsync($"/api/posts/{queued}/title", body)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.PutAsJsonAsync($"/api/posts/{Guid.NewGuid()}/title", body)).StatusCode);
+
+        var status = await _client.GetFromJsonAsync<PostStatusDto>($"/api/posts/{delivered}");
+        Assert.Equal("What it was about", status!.Title);
+    }
 }

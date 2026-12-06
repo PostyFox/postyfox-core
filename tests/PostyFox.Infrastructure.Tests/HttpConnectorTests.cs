@@ -160,6 +160,15 @@ public class HttpConnectorTests
     }
 
     [Fact]
+    public async Task Repost_from_another_account_sends_the_source_url()
+    {
+        var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"success\":true}");
+        await New(handler).RepostAsync(Ctx(), "42", "https://other.example/@bob/42");
+
+        Assert.Contains("\"sourceUrl\":\"https://other.example/@bob/42\"", handler.LastBody);
+    }
+
+    [Fact]
     public async Task Repost_failure_maps_error()
     {
         var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"success\":false,\"error\":\"not found\"}");

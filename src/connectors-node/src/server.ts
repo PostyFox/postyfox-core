@@ -133,16 +133,19 @@ function registerRoutes(app: FastifyInstance, registry: ConnectorRegistry): void
     },
   );
 
-  app.post<{ Params: { platform: string }; Body: { context: ConnectorContext; externalId: string } }>(
+  app.post<{
+    Params: { platform: string };
+    Body: { context: ConnectorContext; externalId: string; sourceUrl?: string | null };
+  }>(
     "/connectors/:platform/repost",
     async (request, reply) => {
       const platform = request.params.platform;
       const connector = resolveConnector(registry, platform);
       if (!connector) return reply.code(404).send({ error: "unknown platform" });
       if (!connector.repost) return reply.code(400).send({ error: "repost not supported" });
-      const { context, externalId } = request.body;
+      const { context, externalId, sourceUrl } = request.body;
       try {
-        const result = await connector.repost(context, externalId);
+        const result = await connector.repost(context, externalId, sourceUrl ?? undefined);
         if (!result?.success) request.log.warn({ platform, error: result?.error }, "repost: failed");
         return result;
       } catch (err) {

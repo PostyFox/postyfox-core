@@ -43,24 +43,40 @@ public sealed class AutomationExecutionHandler(
             await FailAsync(automation, "Target has no stored external id", ct);
             return;
         }
-        if (!registry.TryGet(target.Platform, out var connector))
+        var userId = target.Post.UserId;
+        // A repost from another account runs as that account's connector, on its own platform.
+        var connectorId = automation.ByConnectorId ?? target.ConnectorId;
+        var platform = target.Platform;
+        if (automation.ByConnectorId is { } byId)
         {
-            await FailAsync(automation, $"No connector registered for platform '{target.Platform}'", ct);
+            var reposter = await db.UserConnectors.AsNoTracking().Include(c => c.ServiceDefinition)
+                .FirstOrDefaultAsync(c => c.Id == byId && c.UserId == userId && c.Enabled, ct);
+            if (reposter is null)
+            {
+                await FailAsync(automation, "The account chosen to repost this is no longer available", ct);
+                return;
+            }
+            platform = reposter.ServiceDefinition!.Platform;
+        }
+        if (!registry.TryGet(platform, out var connector))
+        {
+            await FailAsync(automation, $"No connector registered for platform '{platform}'", ct);
             return;
         }
 
-        var userId = target.Post.UserId;
         string configJson = "{}";
         string? secretJson = null;
-        if (target.ConnectorId is { } connectorId)
+        if (connectorId is { } id)
         {
-            var uc = await db.UserConnectors.FirstOrDefaultAsync(c => c.Id == connectorId, ct);
+            var uc = await db.UserConnectors.FirstOrDefaultAsync(c => c.Id == id, ct);
             configJson = uc?.ConfigJson ?? "{}";
-            secretJson = await secrets.GetSecretAsync(UserConnectorService.SecretName(connectorId, userId), ct);
-            secretJson = await tokens.RefreshIfExpiredAsync(connector, new ConnectorContext(connectorId, userId, configJson, secretJson, null), ct);
-            secretJson = await PairedUserAgentService.ApplyAsync(db, target.Platform, secretJson, ct);
+            secretJson = await secrets.GetSecretAsync(UserConnectorService.SecretName(id, userId), ct);
+            secretJson = await tokens.RefreshIfExpiredAsync(connector, new ConnectorContext(id, userId, configJson, secretJson, null), ct);
+            secretJson = await PairedUserAgentService.ApplyAsync(db, platform, secretJson, ct);
         }
-        var context = new ConnectorContext(target.ConnectorId ?? Guid.Empty, userId, configJson, secretJson, target.TargetId);
+        // The target's destination id only means something to its own connector.
+        var context = new ConnectorContext(connectorId ?? Guid.Empty, userId, configJson, secretJson,
+            automation.ByConnectorId is null ? target.TargetId : null);
         var descriptor = connector.Describe();
 
         try
@@ -72,12 +88,13 @@ public sealed class AutomationExecutionHandler(
                 // mechanical "does this class know how", since one C# class (HttpConnector) backs
                 // several Node-side platforms whose real capabilities differ.
                 case AutomationAction.Repost when descriptor.SupportsRepost && connector is IRepostConnector repostable:
-                    var reposted = await repostable.RepostAsync(context, target.ExternalId, ct);
+                    var reposted = await repostable.RepostAsync(context, target.ExternalId,
+                        automation.ByConnectorId is null ? null : target.ExternalUrl, ct);
                     if (reposted.Success) await CompleteAsync(automation, ct);
                     else await FailAsync(automation, reposted.Error ?? "repost failed", ct);
                     break;
 
-                case AutomationAction.Delete when descriptor.SupportsDelete && connector is IDeleteConnector deletable:
+                case AutomationAction.Delete when automation.ByConnectorId is null && descriptor.SupportsDelete && connector is IDeleteConnector deletable:
                     var deleted = await deletable.DeleteRemoteAsync(context, target.ExternalId, ct);
                     if (deleted) await CompleteAsync(automation, ct);
                     else await FailAsync(automation, "delete failed", ct);
@@ -87,13 +104,13 @@ public sealed class AutomationExecutionHandler(
                     // The compose form only offers actions the target's platform declares, and intake
                     // rejects anything else — this only fires for automations created before a
                     // connector's capability changed underneath them.
-                    await FailAsync(automation, $"{target.Platform} no longer supports {automation.Action}", ct);
+                    await FailAsync(automation, $"{platform} no longer supports {automation.Action}", ct);
                     break;
             }
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Automation: connector {Platform} threw for target {TargetId}", target.Platform, target.Id);
+            logger.LogError(ex, "Automation: connector {Platform} threw for target {TargetId}", platform, target.Id);
             await FailAsync(automation, ex.Message, ct);
         }
     }

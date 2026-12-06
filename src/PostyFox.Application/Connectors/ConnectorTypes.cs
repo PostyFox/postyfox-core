@@ -128,7 +128,12 @@ public sealed record ConnectorDescriptor(
     /// with the same text-only exemption: <c>PostIntakeService</c> rejects a short tag list at intake,
     /// and the compose form surfaces it before the post is queued.
     /// </summary>
-    int? MinTags = null)
+    int? MinTags = null,
+    /// <summary>
+    /// Connectors on the same network can repost each other's posts from another account (all
+    /// Fediverse platforms share one). Null when a repost can only come from the account that posted.
+    /// </summary>
+    string? RepostNetwork = null)
 {
     /// <summary>True when authentication is handed off from PostyFox Connect browser clients.</summary>
     public bool SupportsCookiePairing => CookiePairing is not null;
@@ -144,7 +149,11 @@ public sealed record ConnectorDescriptor(
 /// </summary>
 public interface IRepostConnector
 {
-    Task<DeliveryResult> RepostAsync(ConnectorContext context, string externalId, CancellationToken ct = default);
+    /// <param name="sourceUrl">
+    /// Set when the post belongs to another account (see <see cref="ConnectorDescriptor.RepostNetwork"/>):
+    /// its public link, for platforms that must look the post up first.
+    /// </param>
+    Task<DeliveryResult> RepostAsync(ConnectorContext context, string externalId, string? sourceUrl = null, CancellationToken ct = default);
 }
 
 /// <summary>
