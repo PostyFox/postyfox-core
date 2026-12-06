@@ -42,6 +42,11 @@ data:
     pass_access_token = true
     skip_provider_button = true
 
+    # Use the refresh token to get a fresh ID token before it expires. Without this the proxy forwards
+    # the login-time token until the cookie expires (168h), the APIs reject it once its `exp` passes,
+    # and the frontend's 401 handler bounces the user through sign-in, reloading the page.
+    cookie_refresh = "60s"
+
     custom_templates_dir = "/etc/oauth2-proxy/templates"
     footer = "-"
   error.html: |
