@@ -51,7 +51,7 @@ oauth2Proxy:
   jwksUrl: http://keycloak.keycloak.svc.cluster.local:8080/realms/PostyFox/protocol/openid-connect/certs
   loginUrl: https://auth.postyfox.com/realms/PostyFox/protocol/openid-connect/auth
   oidcIssuerUrl: https://auth.postyfox.com/realms/PostyFox
-  redeemUrl: http://keycloak.keycloak.svc.cluster.local:8080/realms/PostyFox/protocol/openid-connect/token
+  redeemUrl: https://auth.postyfox.com/realms/PostyFox/protocol/openid-connect/token
   backendLogoutUrl: "http://keycloak.keycloak.svc.cluster.local:8080/realms/PostyFox/protocol/openid-connect/logout?id_token_hint={id_token}"
   redirectUrl: https://app.postyfox.com/oauth2/callback
 
