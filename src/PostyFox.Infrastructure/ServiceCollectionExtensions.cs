@@ -460,6 +460,35 @@ public static class ServiceCollectionExtensions
             sp.GetRequiredService<IServiceScopeFactory>()));
 
         services.AddSingleton<IConnector>(sp => new HttpConnector(
+            "Inkbunny",
+            new ConnectorDescriptor(
+                "Inkbunny",
+                "Inkbunny",
+                SupportsTitle: true,
+                SupportsMedia: true,
+                SupportsThreads: false,
+                // The API documents no description limit.
+                MaxContentLength: null,
+                // Inkbunny's documented API (wiki.inkbunny.net/wiki/API). The user enters their password,
+                // which the connector swaps for a session ID on first use; the token sweeper then keeps
+                // the session alive, since it lapses after several idle days and has no refresh token.
+                // Content tags stand in for the rating: General: none; Mature: nudity; Adult: sexual
+                // themes; Extreme: sexual themes and strong violence. Tags chosen per post replace them.
+                SupportsRating: true,
+                RequiresRating: true,
+                SupportsTags: true,
+                // A submission needs at least one file, so there are no text-only posts.
+                RequiresMedia: true,
+                SupportsDelete: true,
+                PostOptionsSchema: EmbeddedSchema.Load("inkbunny-post-options.schema.json")
+                // No SupportsRepost: the API has no repost endpoint.
+                ),
+            sp.GetRequiredService<IHttpClientFactory>(),
+            sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<NodeConnectorsOptions>>(),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<HttpConnector>>(),
+            sp.GetRequiredService<IServiceScopeFactory>()));
+
+        services.AddSingleton<IConnector>(sp => new HttpConnector(
             "LinkedIn",
             new ConnectorDescriptor(
                 "LinkedIn",

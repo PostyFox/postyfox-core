@@ -84,6 +84,14 @@ Mapped onto `/stash/submit` and `/stash/publish`. `Mode` set to `stash` uploads 
 publishing. `GalleryIds` is free text (gallery folder UUIDs belong to the account). `NoAi` and
 `AiGenerated` leave the account default when unset.
 
+## inkbunny-post-options.schema.json
+
+Mapped onto `api_editsubmission.php`. `Type` is one of the API's image submission type ids (unset is
+`1`, Picture/Pinup). `Nudity`, `Violence`, `SexualThemes` and `StrongViolence` are the content tags
+`tag[2]` to `tag[5]`; setting any of them replaces the tags the connector derives from the post's
+rating. `NotifyWatchers` set to `false` sends `visibility=yes_nowatch`. `Scraps`, `FriendsOnly` and
+`BlockGuests` map to `scraps`, `friends_only` and `guest_block`.
+
 ## VideoAsGif (shared)
 
 The GIF-capable image-only platforms (FurAffinity, Toyhouse, Ko-fi, Artconomy, SoFurry, DeviantArt)

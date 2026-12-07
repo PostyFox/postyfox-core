@@ -13,6 +13,7 @@ are Node-only:
 - **Ko-fi** via its authenticated site forms
 - **SoFurry** via its documented public API and an OAuth2 + PKCE connect flow
 - **DeviantArt** via its documented API (Sta.sh submit + publish) and an OAuth2 + PKCE connect flow
+- **Inkbunny** via its documented API, logging in with the account's password once and keeping only the session
 - **LinkedIn** via the versioned Posts and Images APIs and an OAuth2 connect flow
 - **Artconomy** via the JSON API its own frontend uses, with a paired browser session
 - **Instagram** via the Instagram Content Publishing API (Business Login for Instagram)
@@ -62,7 +63,7 @@ If `INTERNAL_TOKEN` is not configured, all requests are allowed (dev only).
 ## HTTP contract
 
 `:platform` is one of `BlueSky`, `Tumblr`, `FurAffinity`, `Toyhouse`, `X`, `Kofi`, `Artconomy`,
-`SoFurry`, `DeviantArt`, `LinkedIn`, `Instagram`, `Mastodon`, `Pleroma`, `Akkoma`, `Friendica`, `Iceshrimp`,
+`SoFurry`, `DeviantArt`, `Inkbunny`, `LinkedIn`, `Instagram`, `Mastodon`, `Pleroma`, `Akkoma`, `Friendica`, `Iceshrimp`,
 `GoToSocial`, `Hometown` or `Pixelfed` (case-insensitive). Unknown platforms return
 `404 { "error": "unknown platform" }`. Optional routes (`limits`, `repost`, `delete`, `refresh-token`,
 `oauth/*`) return `400 { "error": "<capability> not supported" }` for a platform that lacks them, and
@@ -168,12 +169,12 @@ repost 200 { "success": true, "externalId": "string", "externalUrl": "string", "
 delete 200 { "success": true, "error": "string" }
 ```
 
-Repost: Bluesky, Fediverse. Delete: Bluesky, Tumblr, Fediverse.
+Repost: Bluesky, Fediverse. Delete: Bluesky, Tumblr, Fediverse, Inkbunny.
 
 ### `POST /connectors/:platform/refresh-token`
 
 Body: the context object. Implemented by connectors whose token expires (Instagram, SoFurry,
-DeviantArt); returns `400 { "error": "refresh not supported" }` for any other platform.
+DeviantArt) and by Inkbunny, whose session lapses when idle; returns `400 { "error": "refresh not supported" }` for any other platform.
 
 ```json
 200 { "secretJson": "string (JSON) | null" }
@@ -308,6 +309,29 @@ why it is opt-in per target.
   account's folders before anything is posted, and a non-Clean rating is refused up front when the
   account has adult content off. `externalUrl` is `https://sofurry.com/s/<id>`.
 - A failure after the draft is created leaves a private draft on the account; the API has no delete.
+
+### Inkbunny
+
+- `configJson` → `{ "Username": "" }`, plus optional per-submission options: `Type` (an image type id,
+  `1` Picture/Pinup by default), `Nudity` / `Violence` / `SexualThemes` / `StrongViolence` (`"true"`
+  sets the content tag), `Scraps` / `FriendsOnly` / `BlockGuests` (`"true"` to turn on) and
+  `NotifyWatchers` (`"false"` publishes without notifying watchers).
+- `secretJson` → `{ "Password": "" }` as entered, which the first operation swaps for
+  `{ "Sid": "", "ExpiresAt": "…" }` (returned as `secretJson` for core to store). Inkbunny's API docs
+  ask clients to keep the password only until they have a session ID. The account must have "Enable
+  API Access" turned on.
+- A session ID has no refresh token and lapses after several idle days. `ExpiresAt` is set two days
+  ahead so the token sweeper calls `refresh-token` on every pass, which makes one authenticated call
+  (`api_watchlist.php`) to keep it in use. An expired session (error 2) returns `null`, and the user
+  enters the password again.
+- `deliver` uploads every image in one `api_upload.php` request, which creates a non-public
+  submission, then sets its details with `api_editsubmission.php`, which publishes it. If that second
+  step fails, the submission is deleted so a retry doesn't duplicate it. Needs a title, 1 to 10 JPEG,
+  PNG or GIF images, and a rating unless content tags are chosen. Ratings map onto content tags:
+  General none, Mature nudity, Adult sexual themes, Extreme sexual themes and strong violence; tags
+  chosen per post replace the mapping. Tags become comma-separated keywords with spaces turned into
+  underscores. `externalUrl` is `https://inkbunny.net/s/<id>`.
+- `delete` calls `api_delsubmission.php`.
 
 ### DeviantArt
 

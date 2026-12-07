@@ -104,6 +104,26 @@ public static class ServiceDefinitionSeeder
     // post (see the connector descriptor's PostOptionsSchema).
     private const string ArtconomyConfigSchema = "{}";
 
+    // Inkbunny logs in with the account's username and password. The connector swaps the password for
+    // a session ID the first time it is used and keeps only that (Inkbunny's API docs ask clients not to
+    // keep the password); type, content tags and visibility are chosen per submission (see the
+    // connector descriptor's PostOptionsSchema).
+    private const string InkbunnyConfigSchema = """
+        { "Username": {
+            "label": "Username", "required": true,
+            "placeholder": "yourname",
+            "help": "Your Inkbunny username."
+        } }
+        """;
+
+    private const string InkbunnySecureSchema = """
+        { "Password": {
+            "label": "Password", "type": "password", "required": true,
+            "help": "Turn on \"Enable API Access\" in your Inkbunny account settings first. PostyFox uses the password once to start a session, then deletes it and keeps only the session.",
+            "link": { "href": "https://inkbunny.net/account.php", "text": "Inkbunny account settings" }
+        } }
+        """;
+
     // Shared by every Fediverse platform (Mastodon, Pleroma, Pixelfed, …). The connect (OAuth/MiAuth)
     // flow yields the access token, so there is no user-facing secure schema. https:// is added
     // automatically when the scheme is omitted.
@@ -148,6 +168,8 @@ public static class ServiceDefinitionSeeder
         // DeviantArt credentials come from its OAuth2 "connect" flow (SupportsOAuth), not entered by hand.
         new() { Id = "DeviantArt", Name = "DeviantArt", Platform = "DeviantArt", Enabled = true,
                 ConfigSchema = DeviantartConfigSchema, SecureConfigSchema = null },
+        new() { Id = "Inkbunny", Name = "Inkbunny", Platform = "Inkbunny", Enabled = true,
+                ConfigSchema = InkbunnyConfigSchema, SecureConfigSchema = InkbunnySecureSchema },
         // LinkedIn credentials come from its OAuth2 "connect" flow (SupportsOAuth); the member's feed is
         // the only target, so there is nothing to configure either.
         new() { Id = "LinkedIn", Name = "LinkedIn", Platform = "LinkedIn", Enabled = true,
