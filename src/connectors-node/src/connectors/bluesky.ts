@@ -71,6 +71,12 @@ interface BlueskyPostRecord {
   };
   langs?: string[];
   createdAt?: string;
+  reply?: { root: StrongRef; parent: StrongRef };
+}
+
+interface StrongRef {
+  uri: string;
+  cid: string;
 }
 
 /** An authenticated agent for one operation, from either an app password or an OAuth session. */
@@ -273,6 +279,7 @@ export class BlueskyConnector implements Connector {
       };
       creating = true;
       const result = await this.createPost(session, record, config);
+      const replies = await this.postReplies(session, post.replies ?? [], record, result, config);
 
       const rkey = result.uri.split("/").pop() ?? "";
       const externalUrl = `https://bsky.app/profile/${handle}/post/${rkey}`;
@@ -280,7 +287,8 @@ export class BlueskyConnector implements Connector {
       // `repost(uri, cid)`), which `post()` only ever returns here at creation time — so both are
       // carried in externalId rather than the bare uri. Opaque to everything else that reads it
       // (core stores/passes it back verbatim; externalUrl above is what's ever shown to a user).
-      return withSecret({ success: true, externalId: encodeRef(result.uri, result.cid), externalUrl }, session);
+      // A thread's replies ride along so deleting the post removes the whole thread.
+      return withSecret({ success: true, externalId: encodeRef(result.uri, result.cid, replies), externalUrl }, session);
     } catch (err) {
       return withSecret(
         {
@@ -333,6 +341,43 @@ export class BlueskyConnector implements Connector {
     return { uri: created.uri, cid: created.cid };
   }
 
+  /**
+   * Posts the rest of a thread as a chain of replies under `root`, returning their uris. Each reply
+   * keeps the root's labels, languages and quote setting; the threadgate is written once, on the root,
+   * which governs the whole thread. If a reply fails, everything already posted (root included) is
+   * deleted so a retry starts clean, then the error is rethrown.
+   */
+  private async postReplies(
+    session: OpenedSession,
+    bodies: string[],
+    rootRecord: BlueskyPostRecord,
+    root: StrongRef,
+    config: BlueskyConfig,
+  ): Promise<string[]> {
+    const posted: string[] = [];
+    let parent = root;
+    try {
+      for (const body of bodies) {
+        const { text, facets } = await buildRichText(body, session.agent);
+        const record: BlueskyPostRecord = {
+          text,
+          facets,
+          labels: rootRecord.labels,
+          langs: rootRecord.langs,
+          createdAt: new Date().toISOString(),
+          reply: { root: { uri: root.uri, cid: root.cid }, parent: { uri: parent.uri, cid: parent.cid } },
+        };
+        parent = await this.createPost(session, record, { ...config, Replies: undefined });
+        posted.push(parent.uri);
+      }
+    } catch (err) {
+      for (const uri of [...posted].reverse().concat(root.uri))
+        await session.agent.deletePost(uri).catch(() => undefined);
+      throw err;
+    }
+    return posted;
+  }
+
   /** Reposts a record this connector previously delivered (issue #323). */
   async repost(ctx: ConnectorContext, externalId: string): Promise<DeliverResult> {
     let session: OpenedSession | undefined;
@@ -368,8 +413,10 @@ export class BlueskyConnector implements Connector {
   async deleteRemote(ctx: ConnectorContext, externalId: string): Promise<DeleteResult> {
     let session: OpenedSession | undefined;
     try {
-      const { uri } = decodeRef(externalId);
+      const { uri, replies } = decodeRef(externalId);
       session = await this.open(ctx);
+      // A thread goes from its last reply back to the root.
+      for (const reply of [...replies].reverse()) await session.agent.deletePost(reply);
       await session.agent.deletePost(uri);
       return withSecret({ success: true }, session);
     } catch (err) {
@@ -484,14 +531,17 @@ async function readJob(res: Response): Promise<VideoJobStatus> {
   }
 }
 
-/** Packs a record's uri+cid into the opaque string this connector stores as `externalId`. */
-function encodeRef(uri: string, cid: string): string {
-  return JSON.stringify({ uri, cid });
+/**
+ * Packs a record's uri+cid into the opaque string this connector stores as `externalId`, with the
+ * uris of any thread replies posted under it.
+ */
+function encodeRef(uri: string, cid: string, replies: string[] = []): string {
+  return JSON.stringify(replies.length ? { uri, cid, replies } : { uri, cid });
 }
 
 /** Unpacks a ref encoded by {@link encodeRef}. Throws on anything else (a stale/foreign externalId). */
-function decodeRef(externalId: string): { uri: string; cid: string } {
-  const parsed = JSON.parse(externalId) as { uri?: string; cid?: string };
+function decodeRef(externalId: string): { uri: string; cid: string; replies: string[] } {
+  const parsed = JSON.parse(externalId) as { uri?: string; cid?: string; replies?: string[] };
   if (!parsed.uri || !parsed.cid) throw new Error("malformed Bluesky post reference");
-  return { uri: parsed.uri, cid: parsed.cid };
+  return { uri: parsed.uri, cid: parsed.cid, replies: parsed.replies ?? [] };
 }

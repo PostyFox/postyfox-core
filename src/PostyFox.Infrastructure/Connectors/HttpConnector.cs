@@ -119,6 +119,8 @@ public sealed class HttpConnector(
             {
                 title = post.Title,
                 body = post.Body,
+                // Further thread parts, each posted as a reply to the one before (null for one post).
+                replies = post.Replies,
                 tags = post.Tags,
                 rating = post.Rating?.ToString().ToLowerInvariant(),
                 // Media is passed by reference; the Node service fetches the bytes from the object store.

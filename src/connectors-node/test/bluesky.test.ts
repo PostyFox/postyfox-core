@@ -701,3 +701,72 @@ test("bluesky deliver marks only a rejected record as not retryable", async () =
   const login = await deliver({ async login() { throw xrpc(400, "InvalidRequest"); } });
   assert.equal(login.retryable, undefined);
 });
+
+/** An agent whose posts get sequential uris, recording each record and every delete. */
+function threadAgent(failOn?: number) {
+  const records: Record<string, unknown>[] = [];
+  const deleted: string[] = [];
+  const agent = fakeAgent({
+    async post(record) {
+      if (records.length + 1 === failOn) throw new Error("reply rejected");
+      records.push(record as unknown as Record<string, unknown>);
+      return { uri: `at://did:plc:abc/app.bsky.feed.post/p${records.length}`, cid: `c${records.length}` };
+    },
+    async deletePost(uri) {
+      deleted.push(uri);
+    },
+  });
+  return { agent, records, deleted };
+}
+
+test("bluesky deliver posts a thread as a chain of replies under the root", async () => {
+  const { agent, records } = threadAgent();
+  const c = new BlueskyConnector(() => agent, fakeMediaStore(Buffer.alloc(0)));
+  const result = await c.deliver(ctx, { ...post, body: "one", rating: "mature", replies: ["two", "three"] });
+
+  assert.equal(result.success, true);
+  assert.deepEqual(records.map((r) => r.text), ["one", "two", "three"]);
+  const root = { uri: "at://did:plc:abc/app.bsky.feed.post/p1", cid: "c1" };
+  assert.equal(records[0].reply, undefined);
+  assert.deepEqual(records[1].reply, { root, parent: root });
+  assert.deepEqual(records[2].reply, { root, parent: { uri: "at://did:plc:abc/app.bsky.feed.post/p2", cid: "c2" } });
+  assert.deepEqual(records[2].labels, records[0].labels);
+  assert.deepEqual(JSON.parse(result.externalId!), {
+    ...root,
+    replies: ["at://did:plc:abc/app.bsky.feed.post/p2", "at://did:plc:abc/app.bsky.feed.post/p3"],
+  });
+  assert.match(result.externalUrl!, /\/post\/p1$/);
+});
+
+test("bluesky deliver gates only a thread's root, and disables quotes on every part", async () => {
+  const { agent, writes } = recordingAgent();
+  const c = new BlueskyConnector(() => agent, fakeMediaStore(Buffer.alloc(0)));
+  await c.deliver(ctxWith({ Replies: "nobody", Quotes: "disabled" }), { ...post, replies: ["two"] });
+
+  assert.deepEqual(writes[0].writes.map((w) => w.collection), [
+    "app.bsky.feed.post",
+    "app.bsky.feed.threadgate",
+    "app.bsky.feed.postgate",
+  ]);
+  assert.deepEqual(writes[1].writes.map((w) => w.collection), ["app.bsky.feed.post", "app.bsky.feed.postgate"]);
+  assert.equal(writes[1].writes[0].value.text, "two");
+});
+
+test("bluesky deliver deletes a half-posted thread when a reply fails", async () => {
+  const { agent, deleted } = threadAgent(3);
+  const c = new BlueskyConnector(() => agent, fakeMediaStore(Buffer.alloc(0)));
+  const result = await c.deliver(ctx, { ...post, replies: ["two", "three"] });
+
+  assert.equal(result.success, false);
+  assert.deepEqual(deleted, ["at://did:plc:abc/app.bsky.feed.post/p2", "at://did:plc:abc/app.bsky.feed.post/p1"]);
+});
+
+test("bluesky deleteRemote removes a whole thread, last reply first", async () => {
+  const { agent, deleted } = threadAgent();
+  const c = new BlueskyConnector(() => agent);
+  const externalId = JSON.stringify({ uri: "at://r", cid: "c", replies: ["at://a", "at://b"] });
+  const result = await c.deleteRemote!(ctx, externalId);
+
+  assert.equal(result.success, true);
+  assert.deepEqual(deleted, ["at://b", "at://a", "at://r"]);
+});

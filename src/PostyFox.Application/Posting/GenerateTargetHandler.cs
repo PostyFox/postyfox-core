@@ -1,8 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Neillans.Adapters.Secrets.Core;
 using PostyFox.Application.Abstractions;
 using PostyFox.Application.Connectors;
 using PostyFox.Application.Messaging;
+using PostyFox.Application.Services;
 using PostyFox.Domain.Entities;
 using PostyFox.Domain.Enums;
 
@@ -15,6 +17,7 @@ public sealed class GenerateTargetHandler(
     IMessageBus bus,
     IClock clock,
     IConnectorRegistry registry,
+    ISecretsProvider secrets,
     ILogger<GenerateTargetHandler> logger) : IMessageHandler<GenerateTargetCommand>
 {
     public async Task HandleAsync(GenerateTargetCommand message, CancellationToken ct)
@@ -55,12 +58,17 @@ public sealed class GenerateTargetHandler(
 
         var supportsTags = true;
         var maxContentLength = (int?)null;
+        var splitIntoThread = false;
         if (registry.TryGet(target.Platform, out var connector))
         {
             var descriptor = connector.Describe();
             supportsTags = descriptor.SupportsTags;
             maxContentLength = descriptor.MaxContentLength;
+            splitIntoThread = descriptor.SupportsThreads
+                && Json.Deserialize<Dictionary<string, string>>(target.OptionsJson)?.GetValueOrDefault(ThreadOption.Field) == ThreadOption.Split;
         }
+        if (splitIntoThread && connector is ILimitsConnector limits && target.ConnectorId is { } connectorId)
+            maxContentLength = await LiveMaxContentLengthAsync(limits, post.UserId, connectorId, ct) ?? maxContentLength;
 
         var textTemplateValues = await ResolveTextTemplatesAsync(post.UserId, target.ConnectorId, ct);
 
@@ -81,7 +89,8 @@ public sealed class GenerateTargetHandler(
             supportsTags,
             maxContentLength,
             textTemplateValues,
-            includeAdvertisingLine));
+            includeAdvertisingLine,
+            splitIntoThread));
 
         target.RenderedContentJson = Json.Serialize(rendered);
         target.Status = TargetStatus.Ready;
@@ -90,6 +99,30 @@ public sealed class GenerateTargetHandler(
         await db.SaveChangesAsync(ct);
 
         await bus.PublishAsync(new DeliverTargetCommand { PostId = post.Id, TargetId = target.Id }, ct: ct);
+    }
+
+    /// <summary>
+    /// The account's live character cap (a Fediverse instance's own limit), so a thread splits at what
+    /// the instance accepts rather than the platform's static default. Null when the connector reports
+    /// none (fixed-cap platforms) or the lookup fails, leaving the static cap in force.
+    /// </summary>
+    private async Task<int?> LiveMaxContentLengthAsync(
+        ILimitsConnector connector, string userId, Guid connectorId, CancellationToken ct)
+    {
+        try
+        {
+            // The instance's public config: no token is used, so none is refreshed here.
+            var configJson = await db.UserConnectors.Where(c => c.Id == connectorId)
+                .Select(c => c.ConfigJson).FirstOrDefaultAsync(ct) ?? "{}";
+            var secretJson = await secrets.GetSecretAsync(UserConnectorService.SecretName(connectorId, userId), ct);
+            var context = new ConnectorContext(connectorId, userId, configJson, secretJson, null);
+            return (await connector.GetLimitsAsync(context, ct))?.MaxContentLength;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Generate: couldn't read live limits for connector {ConnectorId}; using the static cap", connectorId);
+            return null;
+        }
     }
 
     /// <summary>

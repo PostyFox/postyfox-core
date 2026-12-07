@@ -803,3 +803,88 @@ test("megalodon deliver sends the crop centre as the media focal point", async (
   assert.equal(options[0]?.focus, "0.50,0.50");
   assert.equal(options[1]?.focus, undefined);
 });
+
+test("megalodon deliver posts a thread as replies under the same content warning", async () => {
+  const calls: { status: string; options?: { in_reply_to_id?: string; spoiler_text?: string; media_ids?: string[] } }[] = [];
+  const client = fakeClient({
+    async postStatus(status, options) {
+      calls.push({ status, options });
+      const id = String(41 + calls.length);
+      return { data: { id, url: `https://shrimp.example/notes/${id}` } };
+    },
+  });
+  const result = await build(client).deliver(ctxWithContentWarning("long"), {
+    ...post,
+    tags: [],
+    body: "one",
+    replies: ["two", "three"],
+  });
+
+  assert.equal(result.success, true);
+  assert.equal(result.externalId, "42,43,44");
+  assert.equal(result.externalUrl, "https://shrimp.example/notes/42");
+  assert.deepEqual(
+    calls.map((c) => [c.status, c.options?.in_reply_to_id, c.options?.spoiler_text]),
+    [
+      ["one", undefined, "long"],
+      ["two", "42", "long"],
+      ["three", "43", "long"],
+    ],
+  );
+});
+
+test("megalodon deliver deletes a half-posted thread when a reply fails", async () => {
+  let posted = 0;
+  const deleted: string[] = [];
+  const client = fakeClient({
+    async postStatus() {
+      posted++;
+      if (posted === 3) throw new Error("rate limited");
+      return { data: { id: String(41 + posted) } };
+    },
+    async deleteStatus(id) {
+      deleted.push(id);
+    },
+  });
+  const result = await build(client).deliver(ctx, { ...post, tags: [], replies: ["two", "three"] });
+
+  assert.equal(result.success, false);
+  assert.deepEqual(deleted, ["43", "42"]);
+});
+
+test("megalodon deliver rejects a thread part over the instance limit before posting", async () => {
+  let posted = 0;
+  const client = fakeClient({
+    async postStatus() {
+      posted++;
+      return { data: { id: "42" } };
+    },
+  });
+  const result = await build(client).deliver(ctx, { ...post, tags: [], replies: ["x".repeat(5001)] });
+  assert.equal(result.success, false);
+  assert.equal(posted, 0);
+});
+
+test("megalodon deleteRemote removes a whole thread, last reply first", async () => {
+  const deleted: string[] = [];
+  const client = fakeClient({
+    async deleteStatus(id) {
+      deleted.push(id);
+    },
+  });
+  const result = await build(client).deleteRemote!(ctx, "42,43,44");
+  assert.equal(result.success, true);
+  assert.deepEqual(deleted, ["44", "43", "42"]);
+});
+
+test("megalodon repost boosts a thread's first post", async () => {
+  let boosted: string | undefined;
+  const client = fakeClient({
+    async reblogStatus(id) {
+      boosted = id;
+      return { data: { id: "99" } };
+    },
+  });
+  await build(client).repost!(ctx, "42,43");
+  assert.equal(boosted, "42");
+});

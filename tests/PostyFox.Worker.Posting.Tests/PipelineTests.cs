@@ -230,6 +230,50 @@ public class PipelineTests
         Assert.Equal("""{"Category":"13"}""", target.OptionsJson);
     }
 
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 1)] // the option is ignored where the platform can't thread
+    public async Task The_thread_option_splits_an_over_long_post_where_the_platform_threads(bool supportsThreads, int parts)
+    {
+        var connector = new ProgrammableConnector("Micro", succeed: true,
+            postOptionsSchema: $$"""{ {{ThreadOption.SchemaField}} }""", supportsThreads: supportsThreads, maxContentLength: 20);
+        Assert.Equal(parts, await ThreadPartsAsync(connector));
+    }
+
+    [Theory]
+    [InlineData(100, false, 1)] // the instance allows more than the static default
+    [InlineData(10, false, 5)]  // or less
+    [InlineData(100, true, 2)]  // the lookup failed: the static cap applies
+    public async Task A_thread_splits_at_the_live_instance_limit(int live, bool limitsFail, int parts)
+    {
+        var connector = new ProgrammableConnector("Micro", succeed: true,
+            postOptionsSchema: $$"""{ {{ThreadOption.SchemaField}} }""", supportsThreads: true, maxContentLength: 20)
+        {
+            LiveMaxContentLength = live,
+            LimitsFail = limitsFail,
+        };
+        Assert.Equal(parts, await ThreadPartsAsync(connector));
+    }
+
+    private static async Task<int> ThreadPartsAsync(ProgrammableConnector connector)
+    {
+        using var h = new PipelineHarness(connector);
+        var cid = await h.SeedConnectorAsync("u1", "Micro");
+
+        using (var scope = h.Services.CreateScope())
+        {
+            var intake = scope.ServiceProvider.GetRequiredService<PostIntakeService>();
+            await intake.CreateAsync("u1", new CreatePostRequest(
+                [cid], "T", "First part is here. Second part follows.", null, null, null, null, null, null,
+                TargetOptions: new Dictionary<Guid, IReadOnlyDictionary<string, string>>
+                {
+                    [cid] = new Dictionary<string, string> { [ThreadOption.Field] = ThreadOption.Split }
+                }));
+        }
+
+        return 1 + (connector.LastPost!.Replies?.Count ?? 0);
+    }
+
     [Fact]
     public async Task A_stale_account_value_is_dropped_when_the_author_chose_nothing()
     {

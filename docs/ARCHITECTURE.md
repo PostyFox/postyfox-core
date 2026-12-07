@@ -555,6 +555,20 @@ the same `RepostNetwork` (`fediverse` for every Fediverse platform, `atproto` fo
 account posts and others boost it. Fediverse reposters look the post up by its delivered URL first
 (`/api/v2/search?resolve=true`, or `ap/show` on Misskey-family instances).
 
+**Threads.** Platforms with `SupportsThreads` (Bluesky, the Fediverse, X) offer a `Thread` post
+option. With it set, a body over the cap is split by the template engine. The cap is the account's live
+limit where the connector reports one (`ILimitsConnector`: a Fediverse instance's own limit), else the
+static `MaxContentLength`; a failed lookup falls back to the static cap. The template
+engine splits it into `RenderedPost.Body` plus `Replies`. It breaks at a blank line, then a line break, a
+sentence end, then a space (a weaker break is used rather than leave a part under half full), never
+inside a markdown link, and mid-word only for a word longer than the cap. The authored text alone
+decides how many parts there are. Woven hashtags go in the part holding `{tags}` (else the last),
+trimmed to what fits. The advertising line goes on the last part only if it fits there. Neither ever adds a
+part. The Node connectors post each reply under the one before, with media on the first post only,
+and delete everything already posted if a reply fails, so a retry starts clean. The stored
+`ExternalId` lists every part (Bluesky: `replies` in its ref JSON; Fediverse: comma-separated
+status ids), so a delete automation removes the whole thread and a repost boosts the first post.
+
 `PUT /api/posts/{id}/title` renames a finished post (delivered, partially failed, failed or
 cancelled) for the user's own reference. It never touches what was posted.
 
