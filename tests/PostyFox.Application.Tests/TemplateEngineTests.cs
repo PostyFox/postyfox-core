@@ -1,4 +1,5 @@
 using PostyFox.Application.Abstractions;
+using PostyFox.Application.Connectors;
 using PostyFox.Application.Templating;
 using Xunit;
 
@@ -299,5 +300,127 @@ public class TemplateEngineTests
 
         var tight = _engine.Render(req with { MaxContentLength = visibleBody.Length + 2 + 10 + visibleLine.Length });
         Assert.Equal(1, tight.TagsOmitted);
+    }
+
+    private static RenderRequest Thread(string body, int cap, IReadOnlyList<string>? tags = null, bool ad = false) =>
+        new("Mastodon", null, body, new Dictionary<string, string>(), tags ?? [], [], SupportsTags: false,
+            MaxContentLength: cap, IncludeAdvertisingLine: ad, SplitIntoThread: true);
+
+    private static List<string> Parts(RenderedPost rendered) => [rendered.Body, .. rendered.Replies ?? []];
+
+    [Fact]
+    public void Render_thread_is_not_split_when_the_option_is_off_or_the_body_fits()
+    {
+        var over = new string('a', 30) + " " + new string('b', 30);
+        Assert.Null(_engine.Render(Thread(over, 40) with { SplitIntoThread = false }).Replies);
+        Assert.Null(_engine.Render(Thread(over, 61)).Replies);
+        Assert.Null(_engine.Render(Thread(over, 40) with { MaxContentLength = null }).Replies);
+    }
+
+    [Fact]
+    public void Render_thread_splits_at_paragraphs_first()
+    {
+        var rendered = _engine.Render(Thread("First paragraph here.\n\nSecond one is here. And more text.", 40));
+        Assert.Equal(["First paragraph here.", "Second one is here. And more text."], Parts(rendered));
+    }
+
+    [Fact]
+    public void Render_thread_prefers_sentence_ends_over_spaces_and_never_cuts_words()
+    {
+        const string body = "One two three four. Five six seven eight nine ten eleven twelve thirteen.";
+        var parts = Parts(_engine.Render(Thread(body, 30)));
+
+        Assert.Equal("One two three four.", parts[0]);
+        Assert.All(parts, p => Assert.True(p.Length <= 30, p));
+        Assert.Equal(body.Split(' '), string.Join(' ', parts).Split(' '));
+    }
+
+    [Fact]
+    public void Render_thread_takes_a_weaker_break_rather_than_a_nearly_empty_part()
+    {
+        const string body = "Hi.\nThis line runs on with plenty of words in it until well past the cap";
+        var parts = Parts(_engine.Render(Thread(body, 40)));
+        Assert.True(parts[0].Length > 20, parts[0]);
+        Assert.All(parts, p => Assert.True(p.Length <= 40, p));
+    }
+
+    [Fact]
+    public void Render_thread_never_cuts_a_markdown_link()
+    {
+        const string link = "[a link with spaces](https://example.com/x)";
+        var parts = Parts(_engine.Render(Thread("Some words then " + link + " and after", 50)));
+        Assert.Contains(parts, p => p.Contains(link));
+    }
+
+    [Fact]
+    public void Render_thread_cuts_a_word_only_when_it_alone_exceeds_the_cap()
+    {
+        var parts = Parts(_engine.Render(Thread(new string('x', 25), 10)));
+        Assert.Equal([new string('x', 10), new string('x', 10), new string('x', 5)], parts);
+    }
+
+    [Fact]
+    public void Render_thread_appends_tags_to_the_last_part_only_where_they_fit()
+    {
+        var body = new string('a', 20) + " " + new string('b', 20);
+        var fits = _engine.Render(Thread(body, 30, ["one", "two"]));
+        Assert.Equal([new string('a', 20), new string('b', 20)], Parts(fits).Select(p => p.Split("\n\n")[0]));
+        Assert.Equal(new string('b', 20) + "\n\n#one", fits.Replies![0]);
+        Assert.Equal(1, fits.TagsOmitted);
+
+        // Tags that don't fit are dropped, never given a post of their own.
+        var full = _engine.Render(Thread(new string('a', 30) + " " + new string('b', 30), 30, ["tag"]));
+        Assert.Equal([new string('a', 30), new string('b', 30)], Parts(full));
+        Assert.Equal(1, full.TagsOmitted);
+    }
+
+    [Fact]
+    public void Render_thread_puts_tags_at_the_placeholder_part()
+    {
+        var body = new string('a', 20) + " {tags}\n\n" + new string('b', 25);
+        var rendered = _engine.Render(Thread(body, 30, ["x"]));
+        Assert.Equal([new string('a', 20) + " #x", new string('b', 25)], Parts(rendered));
+        Assert.Equal(0, rendered.TagsOmitted);
+    }
+
+    [Fact]
+    public void Render_thread_keeps_a_trailing_tags_placeholder_with_the_last_text()
+    {
+        var body = new string('a', 20) + "\n\n" + new string('b', 20) + "\n\n{tags}";
+        var rendered = _engine.Render(Thread(body, 30, ["x"]));
+        Assert.Equal([new string('a', 20), new string('b', 20) + "\n\n#x"], Parts(rendered));
+    }
+
+    [Fact]
+    public void Render_thread_adds_the_advertising_line_only_when_the_last_part_has_room()
+    {
+        const string line = "\n\nSent using PostyFox https://postyfox.com";
+        var cap = 20 + line.Length;
+        var body = new string('a', cap) + " " + new string('b', 20);
+        Assert.Equal(new string('b', 20) + line, _engine.Render(Thread(body, cap, ad: true)).Replies![0]);
+
+        var crowded = new string('a', cap) + " " + new string('b', 21);
+        var parts = Parts(_engine.Render(Thread(crowded, cap, ad: true)));
+        Assert.Equal([new string('a', cap), new string('b', 21)], parts);
+    }
+
+    [Fact]
+    public void Render_thread_reserves_the_advertising_line_ahead_of_tags()
+    {
+        const string line = "\n\nSent using PostyFox https://postyfox.com";
+        var cap = 20 + line.Length;
+        var body = new string('a', cap) + " " + new string('b', 20);
+        var rendered = _engine.Render(Thread(body, cap, ["tag"], ad: true));
+        Assert.Equal(new string('b', 20) + line, rendered.Replies![0]);
+        Assert.Equal(1, rendered.TagsOmitted);
+    }
+
+    [Fact]
+    public void Render_thread_counts_bluesky_links_by_their_visible_text()
+    {
+        const string link = "[site](https://example.com/a/very/long/path/that/would/not/fit)";
+        var req = new RenderRequest("BlueSky", null, "Go " + link + " " + new string('a', 20), new Dictionary<string, string>(),
+            [], [], SupportsTags: false, MaxContentLength: 20, SplitIntoThread: true);
+        Assert.Equal(["Go " + link, new string('a', 20)], Parts(_engine.Render(req)));
     }
 }

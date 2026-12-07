@@ -69,6 +69,7 @@ export interface MegalodonClientLike {
       spoiler_text?: string;
       sensitive?: boolean;
       visibility?: string;
+      in_reply_to_id?: string;
     },
   ): Promise<{ data: { id?: string; url?: string | null; uri?: string | null } }>;
   getInstance(): Promise<{
@@ -427,12 +428,15 @@ export class MegalodonConnector implements Connector {
       // posting) so nothing is silently truncated or dropped.
       const media = post.media ?? [];
       const status = composeStatus(post);
+      const replies = post.replies ?? [];
       const limits = await this.fetchLimits(client, sns, instanceUrl);
-      const length = [...status].length;
-      if (limits.maxContentLength !== null && length > limits.maxContentLength) {
-        throw new Error(
-          `post is ${length} characters but this instance allows at most ${limits.maxContentLength}`,
-        );
+      for (const text of [status, ...replies]) {
+        const length = [...text].length;
+        if (limits.maxContentLength !== null && length > limits.maxContentLength) {
+          throw new Error(
+            `post is ${length} characters but this instance allows at most ${limits.maxContentLength}`,
+          );
+        }
       }
       if (limits.maxMediaAttachments !== null && media.length > limits.maxMediaAttachments) {
         throw new Error(
@@ -446,15 +450,37 @@ export class MegalodonConnector implements Connector {
       const mediaIds = await this.uploadResolved(client, resolved);
       // The content warning is an author-chosen, per-submission opt-in (see MegalodonConfig). The
       // post title is a distinct, unrelated field and must never be used as a stand-in for one.
+      const spoiler = contentWarning?.trim() || undefined;
       const result = await client.postStatus(status, {
         media_ids: mediaIds.length > 0 ? mediaIds : undefined,
-        spoiler_text: contentWarning?.trim() || undefined,
+        spoiler_text: spoiler,
         visibility: "public",
       });
 
       const externalId = result.data.id !== undefined ? String(result.data.id) : undefined;
       const externalUrl = result.data.url ?? result.data.uri ?? undefined;
-      return { success: true, externalId, externalUrl };
+      if (replies.length === 0) return { success: true, externalId, externalUrl };
+
+      // A thread: each part replies to the one before, under the same content warning. The ids are
+      // kept comma-separated (status ids never contain commas) so deleting removes the whole thread.
+      if (!externalId) throw new Error("the instance did not return the post's id, so the thread can't continue");
+      const ids = [externalId];
+      try {
+        for (const text of replies) {
+          const reply = await client.postStatus(text, {
+            spoiler_text: spoiler,
+            visibility: "public",
+            in_reply_to_id: ids[ids.length - 1],
+          });
+          if (reply.data.id === undefined) throw new Error("the instance did not return a reply's id");
+          ids.push(String(reply.data.id));
+        }
+      } catch (err) {
+        // Remove what was posted so a retry starts clean.
+        for (const id of ids.reverse()) await client.deleteStatus(id).catch(() => undefined);
+        throw err;
+      }
+      return { success: true, externalId: ids.join(","), externalUrl };
     } catch (err) {
       return { success: false, error: describeError(err) };
     }
@@ -468,6 +494,8 @@ export class MegalodonConnector implements Connector {
     try {
       const { instanceUrl, token, sns } = this.parse(ctx);
       const client = this.clientFactory(sns, instanceUrl, token);
+      // A thread is boosted by its first post.
+      externalId = firstStatusId(externalId);
       if (sourceUrl) {
         const localId = await client.resolveStatus?.(sourceUrl);
         if (!localId) return { success: false, error: `Couldn't find ${sourceUrl} from ${instanceUrl}` };
@@ -490,7 +518,8 @@ export class MegalodonConnector implements Connector {
     try {
       const { instanceUrl, token, sns } = this.parse(ctx);
       const client = this.clientFactory(sns, instanceUrl, token);
-      await client.deleteStatus(externalId);
+      // A thread goes from its last reply back to the first post.
+      for (const id of externalId.split(",").reverse()) await client.deleteStatus(id);
       return { success: true };
     } catch (err) {
       return { success: false, error: describeError(err) };
@@ -573,6 +602,11 @@ function assertMediaAllowed(item: PostMedia, bytes: Buffer, type: string, limits
  * arrives empty. This appends any tags reaching the connector directly (e.g. a caller bypassing
  * core) as a defensive fallback: it is a no-op for tags already woven into the body.
  */
+/** The first status of a delivered post: the only one unless it was posted as a thread. */
+function firstStatusId(externalId: string): string {
+  return externalId.split(",")[0];
+}
+
 function composeStatus(post: Post): string {
   const tagLine = (post.tags ?? [])
     .map((t) => t.trim())

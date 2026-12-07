@@ -37,6 +37,14 @@ public class ServiceEndpointsTests(CustomWebApplicationFactory factory) : IClass
         Assert.Contains("\"Languages\"", bluesky.PostOptionsSchema);
         Assert.Contains("\"Replies\"", bluesky.PostOptionsSchema);
         Assert.Contains("\"Quotes\"", bluesky.PostOptionsSchema);
+        // Long posts can be split into a thread on Bluesky, the Fediverse and X.
+        foreach (var id in new[] { "BlueSky", "Mastodon", "X" })
+        {
+            var threaded = Assert.Single(defs!, d => d.Id == id);
+            Assert.True(threaded.SupportsThreads, id);
+            using var schema = System.Text.Json.JsonDocument.Parse(threaded.PostOptionsSchema!);
+            Assert.True(schema.RootElement.TryGetProperty("Thread", out _), id);
+        }
         Assert.Null(bluesky.Warning); // an official API, nothing to warn about
         // Bluesky has no click-to-reveal content warning mechanism.
         Assert.False(bluesky.SupportsContentWarning);

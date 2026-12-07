@@ -40,6 +40,11 @@ export interface Post {
   media: PostMedia[];
   /** Author-supplied classification. Scraped sites may require this field. */
   rating?: "general" | "mature" | "adult" | "extreme" | null;
+  /**
+   * The rest of a thread core split from an over-long body, each posted as a reply to the one before
+   * (`body` is the first post). Only connectors whose descriptor declares SupportsThreads get these.
+   */
+  replies?: string[] | null;
 }
 
 export interface IsAuthenticatedResult {

@@ -64,6 +64,17 @@ public class HttpConnectorTests
     }
 
     [Fact]
+    public async Task Deliver_sends_thread_replies()
+    {
+        var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"success\":true}");
+        await New(handler).DeliverAsync(Ctx(), Post() with { Replies = ["two", "three"] });
+        Assert.Contains("\"replies\":[\"two\",\"three\"]", handler.LastBody);
+
+        await New(handler).DeliverAsync(Ctx(), Post());
+        Assert.Contains("\"replies\":null", handler.LastBody);
+    }
+
+    [Fact]
     public async Task Deliver_sends_the_authors_framing_choice()
     {
         var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"success\":true}");

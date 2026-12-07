@@ -34,7 +34,10 @@ async function imageBytes(): Promise<Buffer> {
 
 class FakeClient implements XClient {
   readonly uploads: number[] = [];
-  readonly posts: { text?: string; media?: { id: string }[] }[] = [];
+  readonly posts: { text?: string; media?: { id: string }[]; replyTo?: string }[] = [];
+  readonly unposted: string[] = [];
+  /** Fails the nth post (1-based) when set. */
+  failPost?: number;
 
   constructor(
     private readonly options: { user?: { userName: string } | undefined; postId?: string | undefined; error?: Error } = {
@@ -55,10 +58,15 @@ class FakeClient implements XClient {
       this.uploads.push(media.byteLength);
       return `media-${this.uploads.length}`;
     },
-    post: async (options: { text?: string; media?: { id: string }[] }) => {
+    post: async (options: { text?: string; media?: { id: string }[]; replyTo?: string }) => {
       if (this.options.error) throw this.options.error;
+      if (this.posts.length + 1 === this.failPost) throw new Error("reply rejected");
       this.posts.push(options);
-      return this.options.postId;
+      return this.options.postId === "999" && this.posts.length > 1 ? `${this.options.postId}-${this.posts.length}` : this.options.postId;
+    },
+    unpost: async (id: string) => {
+      this.unposted.push(id);
+      return true;
     },
   };
 }
@@ -301,4 +309,33 @@ test("x sends a held clearance up front and resets the solver when the retry is 
   assert.match(keys[1], /cf_clearance=solved-1;$/);
   assert.equal(calls.solves, 1);
   assert.equal(calls.resets, 1);
+});
+
+test("x deliver posts a thread as a chain of replies", async () => {
+  const client = new FakeClient();
+  const result = await connectorWith(client).deliver(context, { ...textPost, body: "one", replies: ["two", "three"] });
+
+  assert.equal(result.success, true);
+  assert.equal(result.externalId, "999");
+  assert.deepEqual(client.posts.map((p) => [p.text, p.replyTo]), [
+    ["one", undefined],
+    ["two", "999"],
+    ["three", "999-2"],
+  ]);
+});
+
+test("x deliver removes a half-posted thread when a reply fails", async () => {
+  const client = new FakeClient();
+  client.failPost = 3;
+  const result = await connectorWith(client).deliver(context, { ...textPost, body: "one", replies: ["two", "three"] });
+
+  assert.equal(result.success, false);
+  assert.deepEqual(client.unposted, ["999-2", "999"]);
+});
+
+test("x deliver rejects a thread part over the limit", async () => {
+  const client = new FakeClient();
+  const result = await connectorWith(client).deliver(context, { ...textPost, body: "one", replies: ["x".repeat(281)] });
+  assert.equal(result.success, false);
+  assert.equal(client.posts.length, 0);
 });

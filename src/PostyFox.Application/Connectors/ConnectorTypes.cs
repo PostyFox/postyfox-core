@@ -265,7 +265,12 @@ public sealed record RenderedPost(
     /// platform's <see cref="ConnectorDescriptor.MaxContentLength"/>. Always 0 for platforms with a
     /// native tags field, or when no trimming was needed.
     /// </summary>
-    int TagsOmitted = 0);
+    int TagsOmitted = 0,
+    /// <summary>
+    /// The rest of a thread split from an over-long body (see <see cref="RenderRequest.SplitIntoThread"/>),
+    /// each posted as a reply to the one before. <see cref="Body"/> is the first post. Null for a single post.
+    /// </summary>
+    IReadOnlyList<string>? Replies = null);
 
 /// <summary>
 /// Reference to a stored media object (carried on the post / in the manifest and passed to

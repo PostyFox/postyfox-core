@@ -40,13 +40,23 @@ public sealed class FakeObjectStore : IObjectStore
 
 public sealed class ProgrammableConnector(
     string platform, bool succeed, string? postOptionsSchema = null, bool supportsMultipleTargets = false,
-    bool supportsRepost = false, bool supportsDelete = false, string? repostNetwork = null) : IConnector, IRepostConnector, IDeleteConnector
+    bool supportsRepost = false, bool supportsDelete = false, string? repostNetwork = null,
+    bool supportsThreads = false, int? maxContentLength = null) : IConnector, IRepostConnector, IDeleteConnector, ILimitsConnector
 {
+    /// <summary>A live character cap to report, as a Fediverse instance would; null reports no limits.</summary>
+    public int? LiveMaxContentLength { get; init; }
+    /// <summary>Makes the live limits lookup throw.</summary>
+    public bool LimitsFail { get; init; }
+    public Task<ConnectorLimits?> GetLimitsAsync(ConnectorContext c, CancellationToken t = default) =>
+        LimitsFail
+            ? throw new HttpRequestException("instance down")
+            : Task.FromResult(LiveMaxContentLength is { } max ? new ConnectorLimits(max, null) : null);
+
     public int Calls { get; private set; }
     /// <summary>Whether a programmed failure is worth retrying.</summary>
     public bool Retryable { get; init; } = true;
     public ConnectorDescriptor Describe() =>
-        new(platform, platform, true, false, false, null, PostOptionsSchema: postOptionsSchema, SupportsMultipleTargets: supportsMultipleTargets,
+        new(platform, platform, true, false, supportsThreads, maxContentLength, PostOptionsSchema: postOptionsSchema, SupportsMultipleTargets: supportsMultipleTargets,
             SupportsRepost: supportsRepost, SupportsDelete: supportsDelete, RepostNetwork: repostNetwork);
     public Task<AuthState> IsAuthenticatedAsync(ConnectorContext c, CancellationToken t = default) => Task.FromResult(new AuthState(true));
     public Task<IReadOnlyList<ConnectorTarget>> ListTargetsAsync(ConnectorContext c, CancellationToken t = default)
@@ -56,9 +66,11 @@ public sealed class ProgrammableConnector(
     public string? LastConfigJson { get; private set; }
     /// <summary>The destination (chat/channel) id the pipeline resolved for the last delivery, if any.</summary>
     public string? LastTargetId { get; private set; }
+    public RenderedPost? LastPost { get; private set; }
     public Task<DeliveryResult> DeliverAsync(ConnectorContext c, RenderedPost post, CancellationToken t = default)
     {
         Calls++;
+        LastPost = post;
         LastMediaCount = post.Media.Count;
         LastConfigJson = c.ConfigJson;
         LastTargetId = c.TargetId;

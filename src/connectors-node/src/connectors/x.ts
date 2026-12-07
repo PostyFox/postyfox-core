@@ -31,7 +31,8 @@ export interface XClient {
   user: { details(): Promise<{ userName: string } | undefined> };
   tweet: {
     upload(media: ArrayBuffer): Promise<string>;
-    post(options: { text?: string; media?: { id: string }[] }): Promise<string | undefined>;
+    post(options: { text?: string; media?: { id: string }[]; replyTo?: string }): Promise<string | undefined>;
+    unpost(id: string): Promise<boolean>;
   };
 }
 
@@ -93,7 +94,8 @@ export class XConnector implements Connector {
     try {
       // rettiwt-api switches to X's long-post endpoint above 280 characters, which only Premium
       // accounts may use, so reject up front rather than fail obscurely at X.
-      if (post.body.length > MAX_POST_LENGTH)
+      const replies = post.replies ?? [];
+      if ([post.body, ...replies].some((text) => text.length > MAX_POST_LENGTH))
         throw new Error(`X posts may not exceed ${MAX_POST_LENGTH} characters`);
       if (!post.body.trim() && post.media.length === 0)
         throw new Error("X posts require text or an image");
@@ -115,7 +117,10 @@ export class XConnector implements Connector {
       const id = await this.withClient(ctx, async (client) => {
         const media: { id: string }[] = [];
         for (const buffer of buffers) media.push({ id: await client.tweet.upload(buffer) });
-        return client.tweet.post({ text: post.body, ...(media.length > 0 ? { media } : {}) });
+        const first = await client.tweet.post({ text: post.body, ...(media.length > 0 ? { media } : {}) });
+        if (!first || replies.length === 0) return first;
+        await postReplies(client, first, replies);
+        return first;
       });
       if (!id) throw new Error("X did not return a post id");
       return { success: true, externalId: id, externalUrl: `https://x.com/i/status/${id}` };
@@ -186,6 +191,24 @@ export class XConnector implements Connector {
     }
     if (!secret.CookieHeader) throw new Error("missing X session cookies");
     return { CookieHeader: secret.CookieHeader, UserAgent: secret.UserAgent?.trim() || undefined };
+  }
+}
+
+/**
+ * Posts the rest of a thread, each part replying to the one before. If one fails, everything already
+ * posted (the first post included) is removed so a retry starts clean, then the error is rethrown.
+ */
+async function postReplies(client: XClient, firstId: string, replies: string[]): Promise<void> {
+  const ids = [firstId];
+  try {
+    for (const text of replies) {
+      const id = await client.tweet.post({ text, replyTo: ids[ids.length - 1] });
+      if (!id) throw new Error("X did not return a reply's id");
+      ids.push(id);
+    }
+  } catch (error) {
+    for (const id of ids.reverse()) await client.tweet.unpost(id).catch(() => false);
+    throw error;
   }
 }
 

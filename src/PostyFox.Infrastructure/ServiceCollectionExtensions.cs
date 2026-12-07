@@ -28,18 +28,23 @@ public static class ServiceCollectionExtensions
     // Same field-descriptor format as ServiceDefinition.ConfigSchema (see ServiceDefinitionSeeder).
     // A blank/omitted value means "no content warning": the connector never falls back to the post
     // title or anything else authored elsewhere.
-    private const string FediversePostOptionsSchema = """
+    private const string FediversePostOptionsSchema = $$"""
         { "ContentWarning": {
             "label": "Content warning",
             "placeholder": "Leave blank to post without one",
             "help": "Hides the post body behind a click-to-reveal warning showing this text. Independent of the post title.",
             "maxLength": 500
-        } }
+          },
+          {{ThreadOption.SchemaField}} }
+        """;
+
+    private const string XPostOptionsSchema = $$"""
+        { {{ThreadOption.SchemaField}} }
         """;
 
     // Per-post Bluesky choices. Languages also exists on the connector config as the default; post
     // options are applied over config at delivery, so a value here wins (see DeliverTargetHandler).
-    private const string BlueskyPostOptionsSchema = """
+    private const string BlueskyPostOptionsSchema = $$"""
         { "Languages": {
             "label": "Languages",
             "placeholder": "Connector default",
@@ -64,7 +69,8 @@ public static class ServiceCollectionExtensions
             "options": [
               {"value":"disabled","label":"Disabled"}
             ]
-          } }
+          },
+          {{ThreadOption.SchemaField}} }
         """;
 
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration config)
@@ -258,7 +264,7 @@ public static class ServiceCollectionExtensions
                 "X",
                 SupportsTitle: false,
                 SupportsMedia: true,
-                SupportsThreads: false,
+                SupportsThreads: true,
                 // Hashtags are woven into the body by the template engine, as for Bluesky.
                 SupportsTags: false,
                 // The 280-character limit of a standard account; longer posts need X Premium, which
@@ -280,9 +286,9 @@ public static class ServiceCollectionExtensions
                     + "automated access, and X may suspend or ban the account. Connect only an account you "
                     + "can afford to lose.",
                     "https://github.com/Rishikant181/Rettiwt-API#readme",
-                    "Rettiwt-API documentation and warning")
+                    "Rettiwt-API documentation and warning"),
                 // No SupportsRepost/SupportsDelete: not wired up in this pass.
-                ),
+                PostOptionsSchema: XPostOptionsSchema),
             sp.GetRequiredService<IHttpClientFactory>(),
             sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<NodeConnectorsOptions>>(),
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<HttpConnector>>(),
@@ -368,7 +374,7 @@ public static class ServiceCollectionExtensions
             services.AddSingleton<IConnector>(sp => new HttpConnector(
                 platform,
                 new ConnectorDescriptor(
-                    platform, displayName, SupportsTitle: false, SupportsMedia: true, SupportsThreads: false,
+                    platform, displayName, SupportsTitle: false, SupportsMedia: true, SupportsThreads: true,
                     MaxContentLength: maxContentLength, SupportsOAuth: true, SupportsTags: false,
                     // The content warning is authored per submission (like FurAffinity's category etc.)
                     // rather than assumed from the post title, see megalodon.ts's use of this field.

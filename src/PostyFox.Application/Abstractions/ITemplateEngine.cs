@@ -37,7 +37,13 @@ public sealed record RenderRequest(
     /// woven-in tags, in a form suited to <see cref="Platform"/>. The character-limit budget for
     /// inline hashtags is reduced to leave room for it.
     /// </summary>
-    bool IncludeAdvertisingLine = false);
+    bool IncludeAdvertisingLine = false,
+    /// <summary>
+    /// Splits a body over <c>MaxContentLength</c> into a thread (see <see cref="RenderedPost.Replies"/>)
+    /// instead of rendering one over-long post. Tags and the advertising line never add a part: they go
+    /// where they fit or are left off.
+    /// </summary>
+    bool SplitIntoThread = false);
 
 /// <summary>
 /// Renders template bodies: variable substitution, conditionals, and per-platform formatting.
