@@ -71,6 +71,14 @@ export const SOFURRY_SPEC: MediaSpec = {
   maxAttachments: 10,
 };
 
+// Inkbunny's API documents no per-file size, pixel or count limits (only error codes for them), so
+// only the common web image formats are allowed and PostyBirb's batch of 10 caps the page count.
+export const INKBUNNY_SPEC: MediaSpec = {
+  image: { allowedMimeTypes: ["image/jpeg", "image/png", "image/gif"] },
+  video: { allowedMimeTypes: [] },
+  maxAttachments: 10,
+};
+
 // A Sta.sh item holds one file. The API documents neither accepted types nor a size cap, so only the
 // common web image formats are allowed and no byte cap is asserted.
 export const DEVIANTART_SPEC: MediaSpec = {

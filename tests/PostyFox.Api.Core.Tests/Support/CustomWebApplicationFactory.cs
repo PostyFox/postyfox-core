@@ -161,6 +161,11 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             });
             db.ServiceDefinitions.Add(new ServiceDefinition
             {
+                Id = "Inkbunny", Name = "Inkbunny", Platform = "Inkbunny", Enabled = true,
+                ConfigSchema = "{}"
+            });
+            db.ServiceDefinitions.Add(new ServiceDefinition
+            {
                 Id = "LinkedIn", Name = "LinkedIn", Platform = "LinkedIn", Enabled = true,
                 ConfigSchema = "{}"
             });

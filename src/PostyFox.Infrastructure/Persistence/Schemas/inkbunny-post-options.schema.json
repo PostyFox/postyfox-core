@@ -1,0 +1,74 @@
+{
+  "$comment": "Inkbunny's per-submission choices (wiki.inkbunny.net/wiki/API, Edit Submission Details). Type ids are the API's own; only image types are listed because the connector posts images. The four content tags replace the rating mapping when any is set. Values are strings, as for every post option.",
+  "Type": {
+    "label": "Type",
+    "placeholder": "Picture/Pinup (default)",
+    "options": [
+      {"value":"2","label":"Sketch"},
+      {"value":"3","label":"Picture Series"},
+      {"value":"4","label":"Comic"},
+      {"value":"5","label":"Portfolio"},
+      {"value":"13","label":"Character Sheet"},
+      {"value":"14","label":"Photography: Fursuit, Sculpture, Jewellery, etc."}
+    ]
+  },
+  "Nudity": {
+    "label": "Content: nudity",
+    "placeholder": "No",
+    "help": "Inkbunny rates by content tags. Setting any of the four tags replaces the tags picked from the post's rating (Mature: nudity; Adult: sexual themes; Extreme: sexual themes and strong violence).",
+    "options": [
+      {"value":"true","label":"Yes"}
+    ]
+  },
+  "Violence": {
+    "label": "Content: violence",
+    "placeholder": "No",
+    "options": [
+      {"value":"true","label":"Yes"}
+    ]
+  },
+  "SexualThemes": {
+    "label": "Content: sexual themes",
+    "placeholder": "No",
+    "options": [
+      {"value":"true","label":"Yes"}
+    ]
+  },
+  "StrongViolence": {
+    "label": "Content: strong violence",
+    "placeholder": "No",
+    "options": [
+      {"value":"true","label":"Yes"}
+    ]
+  },
+  "Scraps": {
+    "label": "Scraps",
+    "placeholder": "No",
+    "help": "Puts the submission in your Scraps gallery instead of your main gallery.",
+    "options": [
+      {"value":"true","label":"Yes"}
+    ]
+  },
+  "NotifyWatchers": {
+    "label": "Notify watchers",
+    "placeholder": "Yes (default)",
+    "options": [
+      {"value":"false","label":"No"}
+    ]
+  },
+  "FriendsOnly": {
+    "label": "Friends only",
+    "placeholder": "No",
+    "options": [
+      {"value":"true","label":"Yes"}
+    ]
+  },
+  "BlockGuests": {
+    "label": "Hide from guests",
+    "placeholder": "No",
+    "help": "Only logged-in Inkbunny members can see the submission.",
+    "options": [
+      {"value":"true","label":"Yes"}
+    ]
+  }
+}

@@ -4,6 +4,7 @@ import { ArtconomyConnector } from "./artconomy.js";
 import { BlueskyConnector } from "./bluesky.js";
 import { DeviantartConnector } from "./deviantart.js";
 import { FurAffinityConnector } from "./furaffinity.js";
+import { InkbunnyConnector } from "./inkbunny.js";
 import { InstagramConnector } from "./instagram.js";
 import { KofiConnector } from "./kofi.js";
 import { LinkedinConnector } from "./linkedin.js";
@@ -29,6 +30,7 @@ export function createDefaultRegistry(
   registry.set("instagram", new InstagramConnector(undefined, mediaStore));
   registry.set("sofurry", new SofurryConnector({ mediaStore }));
   registry.set("deviantart", new DeviantartConnector({ mediaStore }));
+  registry.set("inkbunny", new InkbunnyConnector({ mediaStore }));
   registry.set("linkedin", new LinkedinConnector({ mediaStore }));
   registry.set("x", new XConnector({ mediaStore }));
 

@@ -111,6 +111,18 @@ public class ServiceEndpointsTests(CustomWebApplicationFactory factory) : IClass
         Assert.Equal(2000, sofurry.MaxContentLength);
         Assert.Contains("\"FolderIds\"", sofurry.PostOptionsSchema);
 
+        var inkbunny = Assert.Single(defs!, d => d.Id == "Inkbunny");
+        Assert.False(inkbunny.SupportsOAuth);
+        Assert.False(inkbunny.SupportsCookiePairing);
+        Assert.True(inkbunny.SupportsTitle);
+        Assert.True(inkbunny.RequiresMedia);
+        Assert.True(inkbunny.RequiresRating);
+        Assert.False(inkbunny.RequiresTags);
+        Assert.True(inkbunny.SupportsDelete);
+        Assert.False(inkbunny.SupportsRepost);
+        Assert.Null(inkbunny.MaxContentLength);
+        Assert.Contains("\"SexualThemes\"", inkbunny.PostOptionsSchema);
+
         var deviantart = Assert.Single(defs!, d => d.Id == "DeviantArt");
         Assert.True(deviantart.SupportsOAuth);
         Assert.True(deviantart.SupportsTitle);

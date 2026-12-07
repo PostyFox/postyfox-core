@@ -1,3 +1,4 @@
+using System.Text.Json;
 using PostyFox.Infrastructure.Persistence;
 using PostyFox.Infrastructure.Tests.Support;
 using Xunit;
@@ -89,5 +90,18 @@ public class ServiceDefinitionSeederTests
 
         Assert.Equal("{}", deviantart.ConfigSchema);
         Assert.Null(deviantart.SecureConfigSchema);
+    }
+
+    [Fact]
+    public void Inkbunny_connector_takes_a_username_and_a_password()
+    {
+        var inkbunny = ServiceDefinitionSeeder.Definitions.Single(d => d.Id == "Inkbunny");
+
+        using var config = JsonDocument.Parse(inkbunny.ConfigSchema);
+        Assert.True(config.RootElement.GetProperty("Username").GetProperty("required").GetBoolean());
+        using var secure = JsonDocument.Parse(inkbunny.SecureConfigSchema!);
+        var password = secure.RootElement.GetProperty("Password");
+        Assert.Equal("password", password.GetProperty("type").GetString());
+        Assert.True(password.GetProperty("required").GetBoolean());
     }
 }
