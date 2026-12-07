@@ -174,4 +174,11 @@
   <data name="PostMediaPurged" xml:space="preserve">
     <value>This post's media is no longer available, so it can't be posted again</value>
   </data>
+  <data name="RepostAccountInvalid" xml:space="preserve">
+    <value>{0}: the account chosen to repost it can't repost this post.</value>
+    <comment>{0} = connector display name</comment>
+  </data>
+  <data name="PostTitleNotFinished" xml:space="preserve">
+    <value>Only a finished post's title can be changed here. Edit a draft instead.</value>
+  </data>
 </root>
