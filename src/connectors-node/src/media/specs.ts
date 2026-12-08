@@ -6,7 +6,7 @@ import type { MediaSpec } from "./types.js";
 
 export const BLUESKY_SPEC: MediaSpec = {
   image: { maxWidth: 2000, maxHeight: 2000, maxBytes: 976_560, allowedMimeTypes: ["image/jpeg", "image/png", "image/webp"] },
-  video: { maxWidth: 1920, maxHeight: 1080, maxBytes: 52_428_800, maxDurationSeconds: 60, allowedMimeTypes: ["video/mp4"] },
+  video: { maxWidth: 1920, maxHeight: 1080, maxBytes: 314_572_800, maxDurationSeconds: 600, allowedMimeTypes: ["video/mp4"] },
   maxAttachments: 4,
 };
 
