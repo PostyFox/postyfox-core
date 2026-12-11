@@ -150,6 +150,19 @@ public class ServiceEndpointsTests(CustomWebApplicationFactory factory) : IClass
         Assert.Equal(3000, linkedin.MaxContentLength);
         Assert.Null(linkedin.SecureConfigSchema); // credentials come from the connect flow
 
+        var studiofed = Assert.Single(defs!, d => d.Id == "Studiofed");
+        Assert.True(studiofed.SupportsOAuth);
+        Assert.False(studiofed.SupportsTitle);
+        Assert.True(studiofed.SupportsTags);
+        Assert.True(studiofed.SupportsRating);
+        Assert.False(studiofed.RequiresRating);
+        Assert.True(studiofed.RequiresMedia);
+        Assert.True(studiofed.SupportsContentWarning);
+        Assert.True(studiofed.SupportsDelete);
+        Assert.False(studiofed.SupportsRepost);
+        Assert.Equal(2200, studiofed.MaxContentLength);
+        Assert.Contains("\"License\"", studiofed.PostOptionsSchema);
+
         // A platform that requires tags without declaring a minimum needs one.
         Assert.Equal(1, Assert.Single(defs!, d => d.Id == "FurAffinity").MinTags);
         Assert.Equal(0, kofi.MinTags);

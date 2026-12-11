@@ -104,4 +104,16 @@ public class ServiceDefinitionSeederTests
         Assert.Equal("password", password.GetProperty("type").GetString());
         Assert.True(password.GetProperty("required").GetBoolean());
     }
+
+    [Fact]
+    public void Studiofed_connector_takes_only_the_server_url()
+    {
+        var studiofed = ServiceDefinitionSeeder.Definitions.Single(d => d.Id == "Studiofed");
+
+        using var config = JsonDocument.Parse(studiofed.ConfigSchema);
+        var url = config.RootElement.GetProperty("InstanceUrl");
+        Assert.Equal("url", url.GetProperty("type").GetString());
+        Assert.True(url.GetProperty("required").GetBoolean());
+        Assert.Null(studiofed.SecureConfigSchema); // tokens come from the connect flow
+    }
 }

@@ -21,7 +21,7 @@ everything needed to run it. The web app lives in
 
 Discord, Telegram, Bluesky, Tumblr, Instagram, the Fediverse (Mastodon, Pleroma, Akkoma, Friendica,
 Iceshrimp, GoToSocial, Hometown, Pixelfed), FurAffinity, Toyhouse, Ko-fi, SoFurry, DeviantArt,
-Inkbunny, Artconomy, LinkedIn and X.
+Inkbunny, Artconomy, LinkedIn, Studiofed and X.
 
 Sites with no posting API connect through the [PostyFox Connect](./clients/postyfox-connect/README.md)
 browser extension, which hands over your logged-in session. Automated posting to X is against X's

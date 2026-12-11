@@ -1,0 +1,32 @@
+{
+  "$comment": "Studiofed's per-submission choices (@studiofed/client NewPost). Visibility and licence values are the API's own codes; unset leaves Public and the account's default licence. Values are strings, as for every post option.",
+  "Visibility": {
+    "label": "Visibility",
+    "placeholder": "Public (default)",
+    "options": [
+      {"value":"unlisted","label":"Unlisted: only people with the link"},
+      {"value":"followers","label":"Followers only"}
+    ]
+  },
+  "License": {
+    "label": "Licence",
+    "placeholder": "Account default",
+    "options": [
+      {"value":"all-rights-reserved","label":"All rights reserved"},
+      {"value":"public-domain","label":"Public domain"},
+      {"value":"cc0","label":"CC0"},
+      {"value":"cc-by","label":"CC BY"},
+      {"value":"cc-by-sa","label":"CC BY-SA"},
+      {"value":"cc-by-nc","label":"CC BY-NC"},
+      {"value":"cc-by-nc-sa","label":"CC BY-NC-SA"},
+      {"value":"cc-by-nd","label":"CC BY-ND"},
+      {"value":"cc-by-nc-nd","label":"CC BY-NC-ND"}
+    ]
+  },
+  "ContentWarning": {
+    "label": "Content warning",
+    "placeholder": "Leave blank to post without one",
+    "help": "Hides the post behind a click-to-reveal warning showing this text, and marks it sensitive.",
+    "maxLength": 500
+  }
+}

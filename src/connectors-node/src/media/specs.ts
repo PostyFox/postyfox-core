@@ -71,6 +71,14 @@ export const SOFURRY_SPEC: MediaSpec = {
   maxAttachments: 10,
 };
 
+// Studiofed's defaults (Posts:MaxImagesPerPost, Posts:MaxFileBytes); the connector overlays the
+// server's live /api/images/limits. Its upload form takes images only, and it re-encodes them itself.
+export const STUDIOFED_SPEC: MediaSpec = {
+  image: { maxBytes: 20_000_000, allowedMimeTypes: ["image/jpeg", "image/png", "image/gif", "image/webp"] },
+  video: { allowedMimeTypes: [] },
+  maxAttachments: 10,
+};
+
 // Inkbunny's API documents no per-file size, pixel or count limits (only error codes for them), so
 // only the common web image formats are allowed and PostyBirb's batch of 10 caps the page count.
 export const INKBUNNY_SPEC: MediaSpec = {

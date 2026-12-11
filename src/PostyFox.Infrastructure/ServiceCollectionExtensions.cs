@@ -520,6 +520,38 @@ public static class ServiceCollectionExtensions
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<HttpConnector>>(),
             sp.GetRequiredService<IServiceScopeFactory>()));
 
+        services.AddSingleton<IConnector>(sp => new HttpConnector(
+            "Studiofed",
+            new ConnectorDescriptor(
+                "Studiofed",
+                "Studiofed",
+                // A post is images with a caption; there is no title.
+                SupportsTitle: false,
+                SupportsMedia: true,
+                SupportsThreads: false,
+                // Studiofed's default caption cap; the connector checks the server's live limit.
+                MaxContentLength: 2200,
+                // Studiofed's own client library (@studiofed/client). Like the Fediverse platforms, the
+                // app registers on the user's server at connect time, so there are no operator secrets.
+                // Access tokens last an hour, so they are refreshed before use as well as by the sweeper.
+                SupportsOAuth: true,
+                // Optional: General marks the post not sensitive, anything above marks it sensitive.
+                // Unset leaves the account's "mark sensitive by default".
+                SupportsRating: true,
+                // Native tags field.
+                SupportsTags: true,
+                // Every post needs at least one image.
+                RequiresMedia: true,
+                PostOptionsSchema: EmbeddedSchema.Load("studiofed-post-options.schema.json"),
+                SupportsContentWarning: true,
+                SupportsDelete: true
+                // No SupportsRepost: the API has no boost endpoint.
+                ),
+            sp.GetRequiredService<IHttpClientFactory>(),
+            sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<NodeConnectorsOptions>>(),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<HttpConnector>>(),
+            sp.GetRequiredService<IServiceScopeFactory>()));
+
         AddFediverse("Mastodon", "Mastodon", 500);
         AddFediverse("Pleroma", "Pleroma", 5000);
         AddFediverse("Akkoma", "Akkoma", 5000);
