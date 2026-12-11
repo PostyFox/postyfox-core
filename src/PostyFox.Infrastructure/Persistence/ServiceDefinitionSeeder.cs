@@ -135,6 +135,16 @@ public static class ServiceDefinitionSeeder
         } }
         """;
 
+    // Studiofed registers PostyFox on the user's server at connect time, like the Fediverse platforms,
+    // so the instance URL is the only setting; the connect flow yields the tokens.
+    private const string StudiofedSchema = """
+        { "InstanceUrl": {
+            "label": "Server URL", "type": "url", "required": true,
+            "placeholder": "https://your.studiofed.server",
+            "help": "The URL of the Studiofed server your account is on."
+        } }
+        """;
+
     public static readonly ServiceDefinition[] Definitions =
     [
         new() { Id = "DiscordWH", Name = "Discord Web Hook", Platform = "DiscordWH", Enabled = true,
@@ -174,6 +184,9 @@ public static class ServiceDefinitionSeeder
         // the only target, so there is nothing to configure either.
         new() { Id = "LinkedIn", Name = "LinkedIn", Platform = "LinkedIn", Enabled = true,
                 ConfigSchema = "{}", SecureConfigSchema = null },
+        // Studiofed credentials come from its OAuth2 "connect" flow (SupportsOAuth), not entered by hand.
+        new() { Id = "Studiofed", Name = "Studiofed", Platform = "Studiofed", Enabled = true,
+                ConfigSchema = StudiofedSchema, SecureConfigSchema = null },
         // Fediverse platforms: credentials come from the OAuth/MiAuth "connect" flow (SupportsOAuth),
         // not entered by hand, so there is no user-facing secure config schema. All share one config
         // schema (just the instance URL); the connector auto-detects the server software at connect.

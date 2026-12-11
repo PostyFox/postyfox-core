@@ -2,7 +2,7 @@
 
 Some platforms let a user connect by clicking a button and authorising in the provider's UI, rather
 than pasting API tokens. Today this covers **Bluesky** (atproto OAuth), **Tumblr** (OAuth 1.0a), **Instagram** (OAuth2, Business
-Login for Instagram), **LinkedIn** (OAuth2), **SoFurry** and **DeviantArt** (OAuth2 with PKCE) and the **Fediverse** platforms (Mastodon, Pleroma, Akkoma, Friendica,
+Login for Instagram), **LinkedIn** (OAuth2), **SoFurry**, **DeviantArt** and **Studiofed** (OAuth2 with PKCE) and the **Fediverse** platforms (Mastodon, Pleroma, Akkoma, Friendica,
 Iceshrimp, GoToSocial, Hometown and Pixelfed), all served by one generic megalodon connector that
 auto-detects the instance's software (nodeinfo → SNS) and runs whichever authorisation the instance
 uses (OAuth2 for Mastodon-family, MiAuth for Iceshrimp/Misskey-family).
@@ -283,6 +283,13 @@ per-user secret holds only `{AccessToken, Sns}`.
 > parameter carrying the session token can vary by instance software/version. The callback route
 > accepts `token`/`session`/`state` as correlation candidates; verify against your target instance if
 > a connect appears to succeed in the provider UI but does not complete.
+
+## Operator setup (Studiofed)
+
+**Nothing to configure.** Like the Fediverse connector, the Studiofed connector registers PostyFox on
+the user's server at connect time (`POST /api/v1/apps`), so it needs only the shared callback base
+(`OAuth__CallbackBaseUrl` / `PUBLIC_BASE_URL`). The user enters their server URL; the per-user secret
+holds the tokens plus the app's client id and secret, which refreshing needs.
 
 ## Adding another OAuth connector
 

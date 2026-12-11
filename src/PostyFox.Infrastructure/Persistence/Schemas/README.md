@@ -92,6 +92,12 @@ Mapped onto `api_editsubmission.php`. `Type` is one of the API's image submissio
 rating. `NotifyWatchers` set to `false` sends `visibility=yes_nowatch`. `Scraps`, `FriendsOnly` and
 `BlockGuests` map to `scraps`, `friends_only` and `guest_block`.
 
+## studiofed-post-options.schema.json
+
+Mapped onto `posts.create` in `@studiofed/client`. `Visibility` offers `unlisted` and `followers`
+(unset is `public`). `License` is one of Studiofed's licence codes (unset is the account's default).
+`ContentWarning` is free text up to Studiofed's 500 characters and marks the post sensitive.
+
 ## VideoAsGif (shared)
 
 The GIF-capable image-only platforms (FurAffinity, Toyhouse, Ko-fi, Artconomy, SoFurry, DeviantArt)

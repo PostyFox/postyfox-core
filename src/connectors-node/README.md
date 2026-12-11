@@ -15,6 +15,7 @@ are Node-only:
 - **DeviantArt** via its documented API (Sta.sh submit + publish) and an OAuth2 + PKCE connect flow
 - **Inkbunny** via its documented API, logging in with the account's password once and keeping only the session
 - **LinkedIn** via the versioned Posts and Images APIs and an OAuth2 connect flow
+- **Studiofed** via its `@studiofed/client` library and an OAuth2 + PKCE connect flow against the user's server
 - **Artconomy** via the JSON API its own frontend uses, with a paired browser session
 - **Instagram** via the Instagram Content Publishing API (Business Login for Instagram)
 - **Fediverse** (Mastodon, Pleroma, Akkoma, Friendica, Iceshrimp, GoToSocial, Hometown, Pixelfed) via
@@ -63,7 +64,7 @@ If `INTERNAL_TOKEN` is not configured, all requests are allowed (dev only).
 ## HTTP contract
 
 `:platform` is one of `BlueSky`, `Tumblr`, `FurAffinity`, `Toyhouse`, `X`, `Kofi`, `Artconomy`,
-`SoFurry`, `DeviantArt`, `Inkbunny`, `LinkedIn`, `Instagram`, `Mastodon`, `Pleroma`, `Akkoma`, `Friendica`, `Iceshrimp`,
+`SoFurry`, `DeviantArt`, `Inkbunny`, `LinkedIn`, `Studiofed`, `Instagram`, `Mastodon`, `Pleroma`, `Akkoma`, `Friendica`, `Iceshrimp`,
 `GoToSocial`, `Hometown` or `Pixelfed` (case-insensitive). Unknown platforms return
 `404 { "error": "unknown platform" }`. Optional routes (`limits`, `repost`, `delete`, `refresh-token`,
 `oauth/*`) return `400 { "error": "<capability> not supported" }` for a platform that lacks them, and
@@ -169,12 +170,12 @@ repost 200 { "success": true, "externalId": "string", "externalUrl": "string", "
 delete 200 { "success": true, "error": "string" }
 ```
 
-Repost: Bluesky, Fediverse. Delete: Bluesky, Tumblr, Fediverse, Inkbunny.
+Repost: Bluesky, Fediverse. Delete: Bluesky, Tumblr, Fediverse, Inkbunny, Studiofed.
 
 ### `POST /connectors/:platform/refresh-token`
 
 Body: the context object. Implemented by connectors whose token expires (Instagram, SoFurry,
-DeviantArt) and by Inkbunny, whose session lapses when idle; returns `400 { "error": "refresh not supported" }` for any other platform.
+DeviantArt, Studiofed) and by Inkbunny, whose session lapses when idle; returns `400 { "error": "refresh not supported" }` for any other platform.
 
 ```json
 200 { "secretJson": "string (JSON) | null" }
@@ -415,6 +416,28 @@ why it is opt-in per target.
   header, `externalUrl` its `linkedin.com/feed/update/<urn>/` page. `delete` removes it.
 - No refresh: tokens last 60 days and self-serve apps get no refresh token, so an expired connection
   needs reconnecting.
+
+### Studiofed
+
+- `configJson` → `{ "InstanceUrl": "" }` (`https://` added when left out), plus optional per-submission
+  options: `Visibility` (`public` by default, `unlisted` or `followers`), `License` (a Studiofed licence
+  code; unset uses the account default) and `ContentWarning`.
+- No operational secret: `oauth/request-token` registers PostyFox on the user's server
+  (`POST /api/v1/apps`, scopes `profile write:posts`) and sends them to `/oauth/authorize` with PKCE and
+  a random `state`, which is the `requestToken`. `oauth/access-token` swaps the code at `/oauth/token`.
+- `secretJson` → `{ "AccessToken", "RefreshToken", "ExpiresAt", "ClientId", "ClientSecret" }`. Access
+  tokens last an hour; refresh tokens are single-use and last 90 days unused. The connector never
+  refreshes inside an operation, so a rotated refresh token can't be lost: core refreshes before use
+  and the sweeper refreshes on every pass. A refused refresh (`invalid_grant`/`invalid_client`) returns
+  `null` and the user reconnects.
+- `list-targets` returns the account as `{ id: "<server>/@<username>", name: "@<username>@<host>" }`.
+- `limits` reports the server's `/api/images/limits` once connected, the defaults (10 images, 20 MB,
+  2200 characters) before.
+- `deliver` needs a caption and 1 to the server's maximum of JPEG, PNG, GIF or WebP images; video is not
+  supported. Tags go in Studiofed's tags field (the server keeps the first 10). A rating sets
+  `sensitive` (General false, anything else true); no rating leaves the account's default, and a
+  content warning always marks the post sensitive. A 400 from the server is returned as not
+  retryable. `externalUrl` is `<server>/photo/<id>`. `delete` removes the post.
 
 ### X
 
