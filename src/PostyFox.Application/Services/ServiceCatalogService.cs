@@ -29,7 +29,8 @@ public sealed class ServiceCatalogService(IAppDbContext db, IConnectorRegistry c
         bool supportsTitle = false, supportsMedia = false, supportsThreads = false, supportsOAuth = false,
             supportsCookiePairing = false, supportsRating = false, requiresRating = false, supportsMultipleTargets = false,
             supportsTags = true, requiresTags = false, supportsContentWarning = false,
-            supportsRepost = false, supportsDelete = false, requiresMedia = false, supportsTextOnly = false;
+            supportsRepost = false, supportsDelete = false, requiresMedia = false, supportsTextOnly = false,
+            repostsByUrl = true;
         int? maxContentLength = null;
         var minTags = 0;
         string? postOptionsSchema = null, repostNetwork = null;
@@ -57,6 +58,7 @@ public sealed class ServiceCatalogService(IAppDbContext db, IConnectorRegistry c
             supportsTextOnly = d.SupportsTextOnly;
             warning = d.Warning;
             repostNetwork = d.RepostNetwork;
+            repostsByUrl = d.RepostsByUrl;
         }
 
         return new ServiceDefinitionDto(
@@ -64,6 +66,6 @@ public sealed class ServiceCatalogService(IAppDbContext db, IConnectorRegistry c
             supportsTitle, supportsMedia, supportsThreads, maxContentLength, supportsOAuth,
             supportsCookiePairing, supportsRating, requiresRating, supportsTags, requiresTags,
             postOptionsSchema, supportsMultipleTargets, supportsContentWarning,
-            supportsRepost, supportsDelete, requiresMedia, supportsTextOnly, warning, minTags, repostNetwork);
+            supportsRepost, supportsDelete, requiresMedia, supportsTextOnly, warning, minTags, repostNetwork, repostsByUrl);
     }
 }

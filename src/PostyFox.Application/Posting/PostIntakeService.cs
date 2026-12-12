@@ -409,7 +409,7 @@ public sealed class PostIntakeService(
         if (descriptor?.RepostNetwork is not { } network || !reposters.TryGetValue(byId, out var platform)) return false;
         if (!registry.TryGet(platform, out var reposter)) return false;
         var d = reposter.Describe();
-        return d.SupportsRepost && d.RepostNetwork == network;
+        return d.SupportsRepost && d.RepostNetwork == network && (d.RepostsByUrl || platform == destination.Platform);
     }
 
     /// <summary>

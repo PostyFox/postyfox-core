@@ -721,7 +721,8 @@ public class PostIntakeServiceTests
             new FakeRegistry(
                 new FakeConnector("Mastodon", supportsRepost: true, supportsDelete: true, repostNetwork: "fediverse"),
                 new FakeConnector("Akkoma", supportsRepost: true, repostNetwork: "fediverse"),
-                new FakeConnector("BlueSky", supportsRepost: true, repostNetwork: "atproto")),
+                new FakeConnector("BlueSky", supportsRepost: true, repostNetwork: "atproto"),
+                new FakeConnector("Studiofed", supportsRepost: true, repostNetwork: "fediverse", repostsByUrl: false)),
             Microsoft.Extensions.Options.Options.Create(new PipelineOptions()));
 
     private static CreatePostRequest RepostFrom(Guid target, Guid by, AutomationAction action = AutomationAction.Repost) =>
@@ -744,6 +745,32 @@ public class PostIntakeServiceTests
         var automation = Assert.Single(Assert.Single(db.PostTargets).Automations);
         Assert.Equal(akkoma, automation.ByConnectorId);
         Assert.Equal(0.25, automation.DelayHours);
+    }
+
+    [Fact]
+    public async Task Create_lets_a_Fediverse_account_boost_a_Studiofed_post_and_a_Studiofed_account_boost_another()
+    {
+        using var db = TestDbContext.Create();
+        var studiofed = await SeedPlatformConnectorAsync(db, "u1", "Studiofed");
+        var otherStudiofed = await SeedPlatformConnectorAsync(db, "u1", "Studiofed");
+        var mastodon = await SeedPlatformConnectorAsync(db, "u1", "Mastodon");
+        var svc = NewWithNetworks(db);
+
+        Assert.NotNull(await svc.CreateAsync("u1", RepostFrom(studiofed, mastodon)));
+        Assert.NotNull(await svc.CreateAsync("u1", RepostFrom(studiofed, otherStudiofed)));
+    }
+
+    [Fact]
+    public async Task Create_rejects_a_Studiofed_account_boosting_a_post_on_another_platform()
+    {
+        using var db = TestDbContext.Create();
+        var mastodon = await SeedPlatformConnectorAsync(db, "u1", "Mastodon");
+        var studiofed = await SeedPlatformConnectorAsync(db, "u1", "Studiofed");
+
+        // Studiofed can't look a post up by its link, so it can only boost posts on Studiofed.
+        await Assert.ThrowsAsync<ConnectorValidationException>(() =>
+            NewWithNetworks(db).CreateAsync("u1", RepostFrom(mastodon, studiofed)));
+        Assert.Empty(db.Posts);
     }
 
     public enum BadReposter { Itself, OtherNetwork, OtherUser, Disabled, DeleteAction }
