@@ -84,7 +84,9 @@ public sealed record ServiceDefinitionDto(
     /// </summary>
     int MinTags = 0,
     /// <summary>See <see cref="Connectors.ConnectorDescriptor.RepostNetwork"/>.</summary>
-    string? RepostNetwork = null);
+    string? RepostNetwork = null,
+    /// <summary>See <see cref="Connectors.ConnectorDescriptor.RepostsByUrl"/>.</summary>
+    bool RepostsByUrl = true);
 
 public sealed record UserConnectorDto(
     Guid Id, string ServiceDefinitionId, string Platform, string DisplayName, string ConfigJson, bool Enabled,

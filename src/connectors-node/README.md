@@ -170,7 +170,7 @@ repost 200 { "success": true, "externalId": "string", "externalUrl": "string", "
 delete 200 { "success": true, "error": "string" }
 ```
 
-Repost: Bluesky, Fediverse. Delete: Bluesky, Tumblr, Fediverse, Inkbunny, Studiofed.
+Repost: Bluesky, Fediverse, Studiofed. Delete: Bluesky, Tumblr, Fediverse, Inkbunny, Studiofed.
 
 ### `POST /connectors/:platform/refresh-token`
 
@@ -423,7 +423,7 @@ why it is opt-in per target.
   options: `Visibility` (`public` by default, `unlisted` or `followers`), `License` (a Studiofed licence
   code; unset uses the account default) and `ContentWarning`.
 - No operational secret: `oauth/request-token` registers PostyFox on the user's server
-  (`POST /api/v1/apps`, scopes `profile write:posts`) and sends them to `/oauth/authorize` with PKCE and
+  (`POST /api/v1/apps`, scopes `profile write:posts write:boosts`) and sends them to `/oauth/authorize` with PKCE and
   a random `state`, which is the `requestToken`. `oauth/access-token` swaps the code at `/oauth/token`.
 - `secretJson` → `{ "AccessToken", "RefreshToken", "ExpiresAt", "ClientId", "ClientSecret" }`. Access
   tokens last an hour; refresh tokens are single-use and last 90 days unused. The connector never
@@ -437,7 +437,14 @@ why it is opt-in per target.
   supported. Tags go in Studiofed's tags field (the server keeps the first 10). A rating sets
   `sensitive` (General false, anything else true); no rating leaves the account's default, and a
   content warning always marks the post sensitive. A 400 from the server is returned as not
-  retryable. `externalUrl` is `<server>/photo/<id>`. `delete` removes the post.
+  retryable. `externalUrl` is `<server>/posts/<id>`, the post's ActivityPub id: a browser is redirected
+  to `/photo/<id>`, and Fediverse servers can look it up, so their accounts can boost it by that link.
+  `delete` removes the post.
+- `repost` boosts the post (undoing an earlier boost first, so it returns to the top). With a
+  `sourceUrl` (another of the user's accounts), only a `/posts/<id>` or `/photo/<id>` link on the
+  account's own server can be boosted: Studiofed boosts posts it holds by id and can't look one up by
+  URL. Core's descriptor marks this with `RepostsByUrl: false`. Accounts connected before boosts lack
+  `write:boosts`; their boost fails asking for a reconnect.
 
 ### X
 

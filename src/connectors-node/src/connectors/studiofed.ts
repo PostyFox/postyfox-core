@@ -34,8 +34,13 @@ import type {
 
 const APP_NAME = "PostyFox";
 const APP_WEBSITE = "https://postyfox.com";
-/** `profile` reads the account for the target name; `write:posts` creates and deletes posts. */
-const SCOPES: Scope[] = ["profile", "write:posts"];
+/**
+ * `profile` reads the account for the target name; `write:posts` creates and deletes posts; `write:boosts`
+ * boosts them. Accounts connected before boosts were added lack it and must reconnect to boost.
+ */
+const SCOPES: Scope[] = ["profile", "write:posts", "write:boosts"];
+/** A post's address on a Studiofed server: its ActivityPub id (/posts/{id}) or its page (/photo/{id}). */
+const POST_PATH = /^\/(?:posts|photo)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
 // Studiofed's PostLimits.MaxCaptionLength. /api/images/limits reports the live value.
 const MAX_CAPTION_LENGTH = 2200;
 const VISIBILITIES: Visibility[] = ["public", "unlisted", "followers"];
@@ -238,7 +243,7 @@ export class StudiofedConnector implements Connector {
         ...(post.rating ? { sensitive: post.rating !== "general" } : {}),
         ...(contentWarning ? { contentWarning } : {}),
       });
-      return { success: true, externalId: created.id, externalUrl: `${client.server}/photo/${created.id}` };
+      return { success: true, externalId: created.id, externalUrl: postUrl(client.server, created.id) };
     } catch (err) {
       // A 400 is the server's validation refusing the post itself, which a retry won't change.
       const rejected = err instanceof StudiofedError && err.status === 400;
@@ -251,6 +256,31 @@ export class StudiofedConnector implements Connector {
       await this.client(ctx).posts.delete(externalId);
       return { success: true };
     } catch (err) {
+      return { success: false, error: describeError(err) };
+    }
+  }
+
+  /**
+   * Boosts a delivered post to the account's followers. With `sourceUrl` the post belongs to another of the
+   * user's accounts: Studiofed boosts only posts it holds by id and can't look one up by URL, so that works
+   * for a post on this account's own server and fails clearly for any other.
+   */
+  async repost(ctx: ConnectorContext, externalId: string, sourceUrl?: string): Promise<DeliverResult> {
+    try {
+      const client = this.client(ctx);
+      let id = externalId;
+      if (sourceUrl) {
+        const local = localPostId(client.server, sourceUrl);
+        if (!local) return { success: false, error: `Studiofed can only boost posts on ${client.server}, not ${sourceUrl}` };
+        id = local;
+      }
+      // A repeated boost keeps the earlier one in place; undoing it first puts the post back at the top.
+      await client.posts.unboost(id).catch(() => undefined);
+      await client.posts.boost(id);
+      return { success: true, externalUrl: postUrl(client.server, id) };
+    } catch (err) {
+      if (err instanceof StudiofedError && err.code === "insufficient_scope")
+        return { success: false, error: "boosting needs a newer Studiofed permission: reconnect the account" };
       return { success: false, error: describeError(err) };
     }
   }
@@ -293,6 +323,25 @@ function toSecret(tokens: Tokens, clientId: string, clientSecret: string, previo
     ClientId: clientId,
     ClientSecret: clientSecret,
   };
+}
+
+/**
+ * The post's ActivityPub id. A browser asking for it is redirected to the post's page, and Fediverse servers
+ * can look it up, so another of the user's accounts can boost it by this link.
+ */
+function postUrl(server: string, id: string): string {
+  return `${server}/posts/${id}`;
+}
+
+/** The post id when `url` is a post on `server`, else null. */
+function localPostId(server: string, url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    if (parsed.origin !== server) return null;
+    return POST_PATH.exec(parsed.pathname)?.[1] ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function parseConfig(ctx: ConnectorContext): StudiofedConfig {

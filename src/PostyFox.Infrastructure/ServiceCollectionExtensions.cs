@@ -544,9 +544,12 @@ public static class ServiceCollectionExtensions
                 RequiresMedia: true,
                 PostOptionsSchema: EmbeddedSchema.Load("studiofed-post-options.schema.json"),
                 SupportsContentWarning: true,
-                SupportsDelete: true
-                // No SupportsRepost: the API has no boost endpoint.
-                ),
+                SupportsDelete: true,
+                // Boosts (client 0.2.0, write:boosts scope). Posts federate, so a Fediverse account can boost
+                // one by its link; a Studiofed account boosts only posts on its own server, by id.
+                SupportsRepost: true,
+                RepostNetwork: "fediverse",
+                RepostsByUrl: false),
             sp.GetRequiredService<IHttpClientFactory>(),
             sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<NodeConnectorsOptions>>(),
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<HttpConnector>>(),

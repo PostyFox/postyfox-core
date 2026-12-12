@@ -133,7 +133,13 @@ public sealed record ConnectorDescriptor(
     /// Connectors on the same network can repost each other's posts from another account (all
     /// Fediverse platforms share one). Null when a repost can only come from the account that posted.
     /// </summary>
-    string? RepostNetwork = null)
+    string? RepostNetwork = null,
+    /// <summary>
+    /// False when this connector can repost another account's post only on its own platform, not from
+    /// any public link on its <see cref="RepostNetwork"/> (Studiofed boosts only posts its server holds).
+    /// Such a connector is offered as a reposter only for targets on the same platform.
+    /// </summary>
+    bool RepostsByUrl = true)
 {
     /// <summary>True when authentication is handed off from PostyFox Connect browser clients.</summary>
     public bool SupportsCookiePairing => CookiePairing is not null;

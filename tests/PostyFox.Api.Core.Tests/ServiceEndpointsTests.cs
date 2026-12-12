@@ -159,7 +159,10 @@ public class ServiceEndpointsTests(CustomWebApplicationFactory factory) : IClass
         Assert.True(studiofed.RequiresMedia);
         Assert.True(studiofed.SupportsContentWarning);
         Assert.True(studiofed.SupportsDelete);
-        Assert.False(studiofed.SupportsRepost);
+        Assert.True(studiofed.SupportsRepost);
+        Assert.Equal("fediverse", studiofed.RepostNetwork);
+        Assert.False(studiofed.RepostsByUrl); // boosts only posts on its own server
+        Assert.True(Assert.Single(defs!, d => d.Id == "Mastodon").RepostsByUrl);
         Assert.Equal(2200, studiofed.MaxContentLength);
         Assert.Contains("\"License\"", studiofed.PostOptionsSchema);
 

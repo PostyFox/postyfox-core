@@ -92,14 +92,14 @@ test("studiofed oauth registers an app on the instance and sends PKCE and state"
   assert.deepEqual(JSON.parse(String(calls[0].body)), {
     client_name: "PostyFox",
     redirect_uris: ["https://pf/cb"],
-    scopes: "profile write:posts",
+    scopes: "profile write:posts write:boosts",
     website: "https://postyfox.com",
   });
   const url = new URL(start.authorizeUrl);
   assert.equal(url.origin + url.pathname, "https://photos.example/oauth/authorize");
   assert.equal(url.searchParams.get("client_id"), "cid");
   assert.equal(url.searchParams.get("redirect_uri"), "https://pf/cb");
-  assert.equal(url.searchParams.get("scope"), "profile write:posts");
+  assert.equal(url.searchParams.get("scope"), "profile write:posts write:boosts");
   assert.equal(url.searchParams.get("state"), start.requestToken);
   assert.equal(url.searchParams.get("code_challenge_method"), "S256");
 
@@ -175,7 +175,7 @@ test("studiofed delivers images with caption, tags, options and alt text", async
     { ...post, rating: "mature" },
   );
 
-  assert.deepEqual(result, { success: true, externalId: "p1", externalUrl: "https://photos.example/photo/p1" });
+  assert.deepEqual(result, { success: true, externalId: "p1", externalUrl: "https://photos.example/posts/p1" });
   assert.equal(calls[0].url, "https://photos.example/api/images/limits");
   assert.equal(calls[1].url, "https://photos.example/api/images");
   assert.equal(calls[1].method, "POST");
@@ -274,6 +274,65 @@ test("studiofed deletes a delivered post", async () => {
   assert.deepEqual(await connector.deleteRemote(context(), "p1"), { success: true });
   assert.equal(calls[0].url, "https://photos.example/api/images/p1");
   assert.equal(calls[0].method, "DELETE");
+});
+
+const POST_ID = "6f1c2d3e-4a5b-4c6d-8e7f-0123456789ab";
+
+test("studiofed boosts its own delivered post, undoing an earlier boost first", async () => {
+  const { calls, impl } = fakeFetch([
+    [404, { error: "not_found" }],
+    [200, { boostCount: 1, boostedByMe: true }],
+  ]);
+  const connector = new StudiofedConnector({ fetch: impl, mediaStore: mediaStore(Buffer.alloc(0)) });
+
+  const result = await connector.repost(context(), POST_ID);
+
+  assert.deepEqual(result, { success: true, externalUrl: `https://photos.example/posts/${POST_ID}` });
+  assert.equal(calls[0].url, `https://photos.example/api/images/${POST_ID}/boost`);
+  assert.equal(calls[0].method, "DELETE");
+  assert.equal(calls[1].url, `https://photos.example/api/images/${POST_ID}/boost`);
+  assert.equal(calls[1].method, "POST");
+  assert.equal(calls[1].headers.get("authorization"), "Bearer access-1");
+});
+
+test("studiofed boosts another account's post on its own server by its link", async () => {
+  for (const link of [`https://photos.example/posts/${POST_ID}`, `https://photos.example/photo/${POST_ID}`]) {
+    const { calls, impl } = fakeFetch([
+      [204, undefined],
+      [200, { boostCount: 2, boostedByMe: true }],
+    ]);
+    const connector = new StudiofedConnector({ fetch: impl, mediaStore: mediaStore(Buffer.alloc(0)) });
+
+    const result = await connector.repost(context(), "ignored", link);
+
+    assert.equal(result.success, true);
+    assert.equal(calls[1].url, `https://photos.example/api/images/${POST_ID}/boost`);
+  }
+});
+
+test("studiofed refuses to boost a post from another server without calling it", async () => {
+  const { calls, impl } = fakeFetch([]);
+  const connector = new StudiofedConnector({ fetch: impl, mediaStore: mediaStore(Buffer.alloc(0)) });
+
+  for (const link of [`https://other.example/posts/${POST_ID}`, "https://mastodon.example/@a/123", "not a url"]) {
+    const result = await connector.repost(context(), "ignored", link);
+    assert.equal(result.success, false);
+    assert.match(result.error ?? "", /only boost posts on https:\/\/photos\.example/);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("studiofed asks for a reconnect when the token predates the boost permission", async () => {
+  const { impl } = fakeFetch([
+    [204, undefined],
+    [403, { error: "insufficient_scope", error_description: "needs write:boosts" }],
+  ]);
+  const connector = new StudiofedConnector({ fetch: impl, mediaStore: mediaStore(Buffer.alloc(0)) });
+
+  const result = await connector.repost(context(), POST_ID);
+
+  assert.equal(result.success, false);
+  assert.match(result.error ?? "", /reconnect/);
 });
 
 test("studiofed refresh rotates both tokens and keeps the app credentials", async () => {
