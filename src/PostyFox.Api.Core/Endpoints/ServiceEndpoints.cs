@@ -128,7 +128,7 @@ public static class ServiceEndpoints
 
         connectors.MapPost("{id:guid}/oauth/start", async (Guid id, ClaimsPrincipal user, ConnectorOperationsService svc, IConfiguration cfg, HttpRequest req, CancellationToken ct) =>
         {
-            var url = await svc.StartOAuthAsync(user.UserId()!, id, OAuthCallbackUrl(cfg, req), ct);
+            var url = await svc.StartOAuthAsync(user.UserId()!, id, OAuthCallbackUrl(cfg, req), user.CallerUserId(), ct);
             return url is null
                 ? Results.BadRequest(new { error = Messages.OAuthNotAvailable })
                 : Results.Ok(new { authorizeUrl = url });
@@ -207,7 +207,7 @@ public static class ServiceEndpoints
             var requestToken = FirstNonEmpty(oauthToken, state, token, session);
             var verifier = FirstNonEmpty(oauthVerifier, code) ?? "";
             var ok = !string.IsNullOrEmpty(requestToken)
-                && await svc.CompleteOAuthAsync(user.UserId()!, requestToken!, verifier, iss, ct);
+                && await svc.CompleteOAuthAsync(user.CallerUserId()!, requestToken!, verifier, iss, ct);
             return Results.Content(OAuthCallbackHtml(ok), "text/html");
         })
         .WithSummary("OAuth provider callback: completes the connect flow and closes the popup");

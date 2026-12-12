@@ -48,6 +48,56 @@ public class ConnectorOperationsServiceTests
     }
 
     [Fact]
+    public async Task OAuth_started_while_acting_as_completes_for_the_owner_from_the_callers_callback()
+    {
+        using var db = TestDbContext.Create();
+        var id = await SeedAsync(db, "BlueSky", "{\"Handle\":\"a.bsky.social\"}");
+        db.AccountMembers.Add(new AccountMember { OwnerUserId = "u1", MemberUserId = "m1", OwnerEmail = "o@x", MemberEmail = "m@x" });
+        await db.SaveChangesAsync();
+        var secrets = new FakeSecretStore();
+        var svc = New(db, secrets, new FakeTelegramGateway(), new FakeOAuthConnector("BlueSky", "{\"Did\":\"did:plc:a\"}"));
+
+        // The provider's callback is a plain navigation: no X-Act-As, so only the caller is known.
+        await svc.StartOAuthAsync("u1", id, "https://app/cb", callerUserId: "m1");
+        var ok = await svc.CompleteOAuthAsync("m1", "request-token", "code");
+
+        Assert.True(ok);
+        Assert.Equal("{\"Did\":\"did:plc:a\"}", secrets.Store[UserConnectorService.SecretName(id, "u1")]);
+    }
+
+    [Fact]
+    public async Task OAuth_callback_from_anyone_but_the_person_who_started_it_is_refused()
+    {
+        using var db = TestDbContext.Create();
+        var id = await SeedAsync(db, "BlueSky", "{}");
+        db.AccountMembers.Add(new AccountMember { OwnerUserId = "u1", MemberUserId = "m1", OwnerEmail = "o@x", MemberEmail = "m@x" });
+        await db.SaveChangesAsync();
+        var svc = New(db, new FakeOAuthConnector("BlueSky", "{}"));
+
+        await svc.StartOAuthAsync("u1", id, "https://app/cb", callerUserId: "m1");
+
+        Assert.False(await svc.CompleteOAuthAsync("u1", "request-token", "code"));
+        Assert.False(await svc.CompleteOAuthAsync("someone-else", "request-token", "code"));
+    }
+
+    [Fact]
+    public async Task OAuth_callback_is_refused_once_the_callers_access_is_revoked()
+    {
+        using var db = TestDbContext.Create();
+        var id = await SeedAsync(db, "BlueSky", "{}");
+        var member = new AccountMember { OwnerUserId = "u1", MemberUserId = "m1", OwnerEmail = "o@x", MemberEmail = "m@x" };
+        db.AccountMembers.Add(member);
+        await db.SaveChangesAsync();
+        var svc = New(db, new FakeOAuthConnector("BlueSky", "{}"));
+
+        await svc.StartOAuthAsync("u1", id, "https://app/cb", callerUserId: "m1");
+        db.AccountMembers.Remove(member);
+        await db.SaveChangesAsync();
+
+        Assert.False(await svc.CompleteOAuthAsync("m1", "request-token", "code"));
+    }
+
+    [Fact]
     public async Task IsAuthenticated_dispatches_to_connector()
     {
         using var db = TestDbContext.Create();

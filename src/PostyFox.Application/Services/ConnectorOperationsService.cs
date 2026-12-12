@@ -149,8 +149,10 @@ public sealed partial class ConnectorOperationsService(
     /// Begins an OAuth "connect" flow for the connector, returning the provider URL to redirect the
     /// user to. The request-token secret is stashed transiently, keyed by the request token, so the
     /// callback can complete the exchange. Returns null if the connector doesn't support OAuth.
+    /// <paramref name="callerUserId"/> is the signed-in person when acting as another account; the
+    /// provider's callback is a plain browser navigation without X-Act-As, so it is matched on that.
     /// </summary>
-    public async Task<string?> StartOAuthAsync(string userId, Guid connectorId, string callbackUrl, CancellationToken ct = default)
+    public async Task<string?> StartOAuthAsync(string userId, Guid connectorId, string callbackUrl, string? callerUserId = null, CancellationToken ct = default)
     {
         var uc = await db.UserConnectors.Include(c => c.ServiceDefinition)
             .FirstOrDefaultAsync(c => c.UserId == userId && c.Id == connectorId, ct);
@@ -163,22 +165,28 @@ public sealed partial class ConnectorOperationsService(
         var start = await oauth.StartAuthorizationAsync(callbackUrl, uc.ConfigJson, ct);
         if (start is null) return null;
 
-        var pending = JsonSerializer.Serialize(new PendingOAuth(userId, connectorId, start.RequestTokenSecret));
+        var pending = JsonSerializer.Serialize(new PendingOAuth(userId, connectorId, start.RequestTokenSecret, callerUserId ?? userId));
         await secrets.SetSecretAsync(PendingKey(start.RequestToken), pending, ct);
         return start.AuthorizeUrl;
     }
 
     /// <summary>
     /// Completes an OAuth flow from the provider's callback: looks up the pending request by token,
-    /// verifies it belongs to the current user, exchanges for the access token, and persists it as
-    /// the connector's secret. Returns false if the request is unknown/expired or doesn't match.
+    /// verifies it was started by the signed-in person (<paramref name="callerUserId"/>), exchanges for
+    /// the access token, and persists it as the connector's secret on the account the flow was started
+    /// for. Returns false if the request is unknown/expired or doesn't match.
     /// </summary>
-    public async Task<bool> CompleteOAuthAsync(string userId, string requestToken, string verifier, string? issuer = null, CancellationToken ct = default)
+    public async Task<bool> CompleteOAuthAsync(string callerUserId, string requestToken, string verifier, string? issuer = null, CancellationToken ct = default)
     {
         var pendingJson = await secrets.GetSecretAsync(PendingKey(requestToken), ct);
         if (pendingJson is null) return false;
         var pending = JsonSerializer.Deserialize<PendingOAuth>(pendingJson);
-        if (pending is null || pending.UserId != userId) return false;
+        if (pending is null || (pending.CallerUserId ?? pending.UserId) != callerUserId) return false;
+        var userId = pending.UserId;
+        // Acting as another account: the access must still hold when the provider returns.
+        if (userId != callerUserId
+            && !await db.AccountMembers.AnyAsync(m => m.OwnerUserId == userId && m.MemberUserId == callerUserId, ct))
+            return false;
 
         var uc = await db.UserConnectors.Include(c => c.ServiceDefinition)
             .FirstOrDefaultAsync(c => c.UserId == userId && c.Id == pending.ConnectorId, ct);
@@ -204,7 +212,9 @@ public sealed partial class ConnectorOperationsService(
     [GeneratedRegex("^[A-Za-z0-9-]+$")]
     private static partial Regex SafeSecretName();
 
-    private sealed record PendingOAuth(string UserId, Guid ConnectorId, string RequestTokenSecret);
+    // UserId is the account the connector belongs to; CallerUserId the person who started the flow
+    // (null in entries written before it was recorded).
+    private sealed record PendingOAuth(string UserId, Guid ConnectorId, string RequestTokenSecret, string? CallerUserId = null);
 
     private async Task<(string platform, ConnectorContext context)?> BuildAsync(string userId, Guid connectorId, CancellationToken ct)
     {
