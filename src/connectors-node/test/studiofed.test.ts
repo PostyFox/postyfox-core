@@ -92,14 +92,14 @@ test("studiofed oauth registers an app on the instance and sends PKCE and state"
   assert.deepEqual(JSON.parse(String(calls[0].body)), {
     client_name: "PostyFox",
     redirect_uris: ["https://pf/cb"],
-    scopes: "profile write:posts write:boosts",
+    scopes: "read write:posts write:boosts",
     website: "https://postyfox.com",
   });
   const url = new URL(start.authorizeUrl);
   assert.equal(url.origin + url.pathname, "https://photos.example/oauth/authorize");
   assert.equal(url.searchParams.get("client_id"), "cid");
   assert.equal(url.searchParams.get("redirect_uri"), "https://pf/cb");
-  assert.equal(url.searchParams.get("scope"), "profile write:posts write:boosts");
+  assert.equal(url.searchParams.get("scope"), "read write:posts write:boosts");
   assert.equal(url.searchParams.get("state"), start.requestToken);
   assert.equal(url.searchParams.get("code_challenge_method"), "S256");
 
@@ -241,6 +241,17 @@ test("studiofed marks a server validation refusal as not retryable", async () =>
   assert.equal(result.success, false);
   assert.equal(result.retryable, false);
   assert.match(result.error ?? "", /caption and at least one non-empty file/);
+});
+
+test("studiofed marks a token missing a permission as not retryable", async () => {
+  const { impl } = fakeFetch([[403, { error: "insufficient_scope", scope: "read" }]]);
+  const connector = new StudiofedConnector({ fetch: impl, mediaStore: mediaStore(await png()) });
+
+  const result = await connector.deliver(context(), post);
+
+  assert.equal(result.success, false);
+  assert.equal(result.retryable, false);
+  assert.match(result.error ?? "", /insufficient_scope/);
 });
 
 test("studiofed leaves server errors retryable", async () => {
