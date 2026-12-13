@@ -35,10 +35,11 @@ import type {
 const APP_NAME = "PostyFox";
 const APP_WEBSITE = "https://postyfox.com";
 /**
- * `profile` reads the account for the target name; `write:posts` creates and deletes posts; `write:boosts`
- * boosts them. Accounts connected before boosts were added lack it and must reconnect to boost.
+ * `read` covers the account for the target name and the read-back of a new post that `posts.create` does;
+ * `write:posts` creates and deletes posts; `write:boosts` boosts them. Accounts connected before `read` was
+ * added must reconnect to post.
  */
-const SCOPES: Scope[] = ["profile", "write:posts", "write:boosts"];
+const SCOPES: Scope[] = ["read", "write:posts", "write:boosts"];
 /** A post's address on a Studiofed server: its ActivityPub id (/posts/{id}) or its page (/photo/{id}). */
 const POST_PATH = /^\/(?:posts|photo)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
 // Studiofed's PostLimits.MaxCaptionLength. /api/images/limits reports the live value.
@@ -245,8 +246,9 @@ export class StudiofedConnector implements Connector {
       });
       return { success: true, externalId: created.id, externalUrl: postUrl(client.server, created.id) };
     } catch (err) {
-      // A 400 is the server's validation refusing the post itself, which a retry won't change.
-      const rejected = err instanceof StudiofedError && err.status === 400;
+      // A 400 is the server's validation refusing the post itself, and insufficient_scope a token that lacks a
+      // permission: a retry changes neither.
+      const rejected = err instanceof StudiofedError && (err.status === 400 || err.code === "insufficient_scope");
       return { success: false, error: describeError(err), ...(rejected ? { retryable: false as const } : {}) };
     }
   }
