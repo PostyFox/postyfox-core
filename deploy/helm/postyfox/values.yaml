@@ -124,6 +124,9 @@ services:
   connectorsNode:
     # Keep at one replica: FurAffinity's per-account flood limiter is currently process-local.
     replicas: 1
+    # On SIGTERM the server drains in-flight posts before exiting. Covers cfSolver.timeoutMs so a
+    # post mid-solve finishes rather than being killed and retried (a duplicate if it had posted).
+    terminationGracePeriodSeconds: 200
     # Cloudflare challenge solver (FlareSolverr) run as a sidecar in every connectors-node pod.
     # Cloudflare honours a clearance only from the IP that solved it, so the solver must share the
     # connector's egress; a sidecar does that per pod with no pinned egress. Used by

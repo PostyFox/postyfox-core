@@ -199,6 +199,8 @@ services:
 
   connectors-node:
     image: "${IMAGE_REPOSITORY}-connectors-node:${IMAGE_TAG}"
+    # Drains in-flight posts on stop; matches the Helm terminationGracePeriodSeconds.
+    stop_grace_period: 200s
     environment:
       PORT: "8090"
       INTERNAL_TOKEN: "${INTERNAL_TOKEN}"

@@ -25,5 +25,7 @@ const shutdown = async () => {
     /* noop */
   }
 };
-process.on("SIGTERM", shutdown);
+// No SIGTERM listener here: one would stop Node exiting on the signal. dist/index.js handles it,
+// drains the server, then calls this so spans from the last requests are flushed too.
+globalThis[Symbol.for("postyfox.otel.shutdown")] = shutdown;
 process.once("beforeExit", shutdown);

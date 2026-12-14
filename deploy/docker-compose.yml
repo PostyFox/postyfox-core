@@ -147,6 +147,8 @@ services:
   connectors-node:
     build:
       context: ../src/connectors-node
+    # Drains in-flight posts on stop; matches the Helm terminationGracePeriodSeconds.
+    stop_grace_period: 200s
     environment:
       PORT: "8090"
       INTERNAL_TOKEN: "postyfox-internal-dev-token"
