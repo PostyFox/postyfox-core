@@ -13,14 +13,14 @@ public class ServiceEndpointsTests(CustomWebApplicationFactory factory) : IClass
     [Fact]
     public async Task Catalog_lists_seeded_definition()
     {
-        var defs = await _client.GetFromJsonAsync<List<ServiceDefinitionDto>>("/api/services");
+        var defs = await _client.GetFromJsonAsync<List<ServiceDefinitionDto>>("/api/services", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Contains(defs!, d => d.Id == "DiscordWH");
     }
 
     [Fact]
     public async Task Catalog_exposes_connector_capabilities()
     {
-        var defs = await _client.GetFromJsonAsync<List<ServiceDefinitionDto>>("/api/services");
+        var defs = await _client.GetFromJsonAsync<List<ServiceDefinitionDto>>("/api/services", cancellationToken: TestContext.Current.CancellationToken);
         var discord = Assert.Single(defs!, d => d.Id == "DiscordWH");
         // Capabilities are surfaced from DiscordWebhookConnector.Describe().
         Assert.True(discord.SupportsTitle);
@@ -182,15 +182,15 @@ public class ServiceEndpointsTests(CustomWebApplicationFactory factory) : IClass
     public async Task Connector_upsert_get_delete_roundtrip()
     {
         var upsert = await _client.PutAsJsonAsync("/api/connectors", new UserConnectorUpsertRequest(
-            null, "DiscordWH", "My Discord", "{\"Webhook\":\"http://x\"}", "{\"secret\":\"s\"}", true));
+            null, "DiscordWH", "My Discord", "{\"Webhook\":\"http://x\"}", "{\"secret\":\"s\"}", true), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, upsert.StatusCode);
-        var dto = await upsert.Content.ReadFromJsonAsync<UserConnectorDto>();
+        var dto = await upsert.Content.ReadFromJsonAsync<UserConnectorDto>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("DiscordWH", dto!.Platform);
 
-        var got = await _client.GetFromJsonAsync<UserConnectorDto>($"/api/connectors/{dto.Id}");
+        var got = await _client.GetFromJsonAsync<UserConnectorDto>($"/api/connectors/{dto.Id}", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(dto.Id, got!.Id);
 
-        var del = await _client.DeleteAsync($"/api/connectors/{dto.Id}");
+        var del = await _client.DeleteAsync($"/api/connectors/{dto.Id}", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, del.StatusCode);
     }
 
@@ -198,7 +198,7 @@ public class ServiceEndpointsTests(CustomWebApplicationFactory factory) : IClass
     public async Task Connector_upsert_unknown_definition_is_bad_request()
     {
         var resp = await _client.PutAsJsonAsync("/api/connectors", new UserConnectorUpsertRequest(
-            null, "DoesNotExist", "x", "{}", null, true));
+            null, "DoesNotExist", "x", "{}", null, true), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
     }
 }

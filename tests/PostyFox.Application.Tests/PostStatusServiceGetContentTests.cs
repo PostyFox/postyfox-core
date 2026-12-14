@@ -39,9 +39,9 @@ public class PostStatusServiceGetContentTests
             Status = TargetStatus.Delivered, CreatedAt = Now
         });
         db.Posts.Add(post);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var content = await New(db).GetContentAsync("u1", post.Id);
+        var content = await New(db).GetContentAsync("u1", post.Id, TestContext.Current.CancellationToken);
 
         Assert.NotNull(content);
         Assert.Equal([destinationId], content!.ConnectorIds);
@@ -64,9 +64,9 @@ public class PostStatusServiceGetContentTests
             Status = TargetStatus.Delivered, CreatedAt = Now
         });
         db.Posts.Add(post);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var content = await New(db).GetContentAsync("u1", post.Id);
+        var content = await New(db).GetContentAsync("u1", post.Id, TestContext.Current.CancellationToken);
 
         Assert.NotNull(content);
         Assert.Equal([connectorId], content!.ConnectorIds);
@@ -94,9 +94,9 @@ public class PostStatusServiceGetContentTests
             Status = TargetStatus.Delivered, CreatedAt = Now
         });
         db.Posts.Add(post);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var content = await New(db).GetContentAsync("u1", post.Id);
+        var content = await New(db).GetContentAsync("u1", post.Id, TestContext.Current.CancellationToken);
 
         Assert.NotNull(content);
         var options = Assert.Single(content!.TargetOptions);
@@ -120,9 +120,9 @@ public class PostStatusServiceGetContentTests
             Rating = ContentRating.Adult, Status = TargetStatus.Delivered, CreatedAt = Now
         });
         db.Posts.Add(post);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var content = await New(db).GetContentAsync("u1", post.Id);
+        var content = await New(db).GetContentAsync("u1", post.Id, TestContext.Current.CancellationToken);
 
         Assert.NotNull(content);
         var rating = Assert.Single(content!.TargetRating);
@@ -145,9 +145,9 @@ public class PostStatusServiceGetContentTests
             Id = Guid.NewGuid(), ConnectorId = connectorId, Platform = "DiscordWH", Status = TargetStatus.Delivered, CreatedAt = Now
         });
         db.Posts.Add(post);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var content = await New(db).GetContentAsync("u1", post.Id);
+        var content = await New(db).GetContentAsync("u1", post.Id, TestContext.Current.CancellationToken);
 
         Assert.NotNull(content);
         Assert.Empty(content!.TargetRating);
@@ -165,9 +165,9 @@ public class PostStatusServiceGetContentTests
             DraftTargetRatingJson = $$"""{"{{connectorId}}":2}""" // Adult = 2
         };
         db.Posts.Add(post);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var content = await New(db).GetContentAsync("u1", post.Id);
+        var content = await New(db).GetContentAsync("u1", post.Id, TestContext.Current.CancellationToken);
 
         Assert.NotNull(content);
         var rating = Assert.Single(content!.TargetRating);
@@ -193,9 +193,9 @@ public class PostStatusServiceGetContentTests
         });
         post.Targets.Add(target);
         db.Posts.Add(post);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var content = await New(db).GetContentAsync("u1", post.Id);
+        var content = await New(db).GetContentAsync("u1", post.Id, TestContext.Current.CancellationToken);
 
         var rule = Assert.Single(content!.TargetAutomations[connectorId]);
         Assert.Equal(reposterId, rule.ByConnectorId);

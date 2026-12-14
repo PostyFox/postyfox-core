@@ -77,10 +77,10 @@ public class PipelineTests
 
         using (var scope = h.Services.CreateScope())
         {
-            var outcome = await scope.ServiceProvider.GetRequiredService<PostLifecycleService>().CancelAsync("u1", post.Id);
+            var outcome = await scope.ServiceProvider.GetRequiredService<PostLifecycleService>().CancelAsync("u1", post.Id, TestContext.Current.CancellationToken);
             Assert.Equal(CancelOutcome.Cancelled, outcome);
             await scope.ServiceProvider.GetRequiredService<IMessageHandler<DeliverTargetCommand>>()
-                .HandleAsync(new DeliverTargetCommand { PostId = post.Id, TargetId = post.Targets.Single().Id }, default);
+                .HandleAsync(new DeliverTargetCommand { PostId = post.Id, TargetId = post.Targets.Single().Id }, TestContext.Current.CancellationToken);
         }
 
         Assert.Equal(1, connector.Calls);
@@ -167,9 +167,9 @@ public class PipelineTests
         using (var scope = h.Services.CreateScope())
         {
             var generate = scope.ServiceProvider.GetRequiredService<IMessageHandler<GenerateTargetCommand>>();
-            await generate.HandleAsync(new GenerateTargetCommand { PostId = postId, TargetId = targetId }, default);
+            await generate.HandleAsync(new GenerateTargetCommand { PostId = postId, TargetId = targetId }, TestContext.Current.CancellationToken);
             var deliver = scope.ServiceProvider.GetRequiredService<IMessageHandler<DeliverTargetCommand>>();
-            await deliver.HandleAsync(new DeliverTargetCommand { PostId = postId, TargetId = targetId }, default);
+            await deliver.HandleAsync(new DeliverTargetCommand { PostId = postId, TargetId = targetId }, TestContext.Current.CancellationToken);
         }
 
         Assert.Equal(0, connector.Calls);
@@ -189,7 +189,7 @@ public class PipelineTests
             var intake = scope.ServiceProvider.GetRequiredService<PostIntakeService>();
             await intake.CreateAsync("u1", new CreatePostRequest(
                 [cid], "T", "body", null, null,
-                [new MediaRef("media", "u1/k1", "image/png")], null, null, null));
+                [new MediaRef("media", "u1/k1", "image/png")], null, null, null), TestContext.Current.CancellationToken);
         }
 
         Assert.Equal(1, connector.LastMediaCount);
@@ -219,7 +219,7 @@ public class PipelineTests
                 TargetOptions: new Dictionary<Guid, IReadOnlyDictionary<string, string>>
                 {
                     [cid] = new Dictionary<string, string> { ["Category"] = "13" }
-                }));
+                }), TestContext.Current.CancellationToken);
         }
 
         var config = JsonDocument.Parse(connector.LastConfigJson!).RootElement;
@@ -299,13 +299,12 @@ public class PipelineTests
 
         using var scope = h.Services.CreateScope();
         var intake = scope.ServiceProvider.GetRequiredService<PostIntakeService>();
-        var ex = await Assert.ThrowsAsync<ConnectorValidationException>(() => intake.CreateAsync(
-            "u1", new CreatePostRequest(
+        var ex = await Assert.ThrowsAsync<ConnectorValidationException>(() => intake.CreateAsync("u1", new CreatePostRequest(
                 [cid], "T", "body", null, null, null, null, null, null,
                 TargetOptions: new Dictionary<Guid, IReadOnlyDictionary<string, string>>
                 {
                     [cid] = new Dictionary<string, string> { ["Category"] = "999" }
-                })));
+                }), TestContext.Current.CancellationToken));
 
         Assert.Contains("Category is not one of the available choices.", ex.Message);
         Assert.Equal(0, connector.Calls);

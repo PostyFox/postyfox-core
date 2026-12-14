@@ -16,7 +16,7 @@ public class ApiKeyServiceTests
         using var db = TestDbContext.Create();
         var svc = NewService(db);
 
-        var created = await svc.CreateAsync("user-1", "ci");
+        var created = await svc.CreateAsync("user-1", "ci", TestContext.Current.CancellationToken);
 
         Assert.Equal(40, created.ApiKey.Length);
         Assert.Equal(created.ApiKey[..8], created.Prefix);
@@ -29,10 +29,10 @@ public class ApiKeyServiceTests
     {
         using var db = TestDbContext.Create();
         var svc = NewService(db);
-        var created = await svc.CreateAsync("user-1", null);
+        var created = await svc.CreateAsync("user-1", null, TestContext.Current.CancellationToken);
 
-        Assert.Equal("user-1", await svc.ValidateAsync(created.ApiKey));
-        Assert.Null(await svc.ValidateAsync("wrong" + created.ApiKey[5..]));
+        Assert.Equal("user-1", await svc.ValidateAsync(created.ApiKey, TestContext.Current.CancellationToken));
+        Assert.Null(await svc.ValidateAsync("wrong" + created.ApiKey[5..], TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -40,11 +40,11 @@ public class ApiKeyServiceTests
     {
         using var db = TestDbContext.Create();
         var svc = NewService(db);
-        var created = await svc.CreateAsync("user-1", null);
+        var created = await svc.CreateAsync("user-1", null, TestContext.Current.CancellationToken);
 
-        Assert.True(await svc.RevokeAsync("user-1", created.Id));
-        Assert.Null(await svc.ValidateAsync(created.ApiKey));
-        Assert.Single(await svc.ListAsync("user-1")); // still listed, but revoked
+        Assert.True(await svc.RevokeAsync("user-1", created.Id, TestContext.Current.CancellationToken));
+        Assert.Null(await svc.ValidateAsync(created.ApiKey, TestContext.Current.CancellationToken));
+        Assert.Single(await svc.ListAsync("user-1", TestContext.Current.CancellationToken)); // still listed, but revoked
     }
 
     [Fact]
@@ -52,9 +52,9 @@ public class ApiKeyServiceTests
     {
         using var db = TestDbContext.Create();
         var svc = NewService(db);
-        await svc.CreateAsync("user-1", null);
-        await svc.CreateAsync("user-2", null);
+        await svc.CreateAsync("user-1", null, TestContext.Current.CancellationToken);
+        await svc.CreateAsync("user-2", null, TestContext.Current.CancellationToken);
 
-        Assert.Single(await svc.ListAsync("user-1"));
+        Assert.Single(await svc.ListAsync("user-1", TestContext.Current.CancellationToken));
     }
 }

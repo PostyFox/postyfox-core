@@ -117,7 +117,7 @@ public class JwtAuthTests
         var client = f.CreateClient();
         // A spoofed identity header must NOT authenticate outside DevMode.
         client.DefaultRequestHeaders.Add("X-Auth-Request-User", "victim");
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/templates")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/templates", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -128,6 +128,6 @@ public class JwtAuthTests
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer", Token(SigningRsa, realmRoles: ["postyfox-admin"]));
 
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/admin/operational-secrets")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/admin/operational-secrets", TestContext.Current.CancellationToken)).StatusCode);
     }
 }

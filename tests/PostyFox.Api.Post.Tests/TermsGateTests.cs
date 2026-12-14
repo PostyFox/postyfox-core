@@ -19,18 +19,18 @@ public class TermsGateTests
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.TermsOfService.Add(new TermsOfService { Content = "# Terms", PublishedByUserId = "admin", PublishedAt = DateTimeOffset.UtcNow });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/posts")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/posts", TestContext.Current.CancellationToken)).StatusCode);
 
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.TermsAcceptances.Add(new TermsAcceptance { UserId = "dev-user", TermsVersion = 1, AcceptedAt = DateTimeOffset.UtcNow });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/posts")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/posts", TestContext.Current.CancellationToken)).StatusCode);
     }
 }

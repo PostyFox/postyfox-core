@@ -30,7 +30,7 @@ public class HttpConnectorTests
     public async Task Deliver_success_maps_external_id_and_url_and_sends_token()
     {
         var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"success\":true,\"externalId\":\"at://x\",\"externalUrl\":\"https://bsky.app/p\"}");
-        var result = await New(handler).DeliverAsync(Ctx(), Post());
+        var result = await New(handler).DeliverAsync(Ctx(), Post(), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success);
         Assert.Equal("at://x", result.ExternalId);
@@ -44,7 +44,7 @@ public class HttpConnectorTests
     [InlineData("{\"success\":false,\"error\":\"too long\"}", true)]
     public async Task Deliver_failure_is_retryable_unless_the_connector_says_not(string response, bool retryable)
     {
-        var result = await New(new StubHttpHandler(HttpStatusCode.OK, response)).DeliverAsync(Ctx(), Post());
+        var result = await New(new StubHttpHandler(HttpStatusCode.OK, response)).DeliverAsync(Ctx(), Post(), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal("too long", result.Error);
@@ -56,7 +56,7 @@ public class HttpConnectorTests
     {
         var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"success\":true}");
         var post = Post([new MediaRef("media", "u1/x/pic.png", "image/png", "a cat")]);
-        await New(handler).DeliverAsync(Ctx(), post);
+        await New(handler).DeliverAsync(Ctx(), post, TestContext.Current.CancellationToken);
 
         Assert.Contains("\"key\":\"u1/x/pic.png\"", handler.LastBody);
         Assert.Contains("\"alt\":\"a cat\"", handler.LastBody);
@@ -67,10 +67,10 @@ public class HttpConnectorTests
     public async Task Deliver_sends_thread_replies()
     {
         var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"success\":true}");
-        await New(handler).DeliverAsync(Ctx(), Post() with { Replies = ["two", "three"] });
+        await New(handler).DeliverAsync(Ctx(), Post() with { Replies = ["two", "three"] }, TestContext.Current.CancellationToken);
         Assert.Contains("\"replies\":[\"two\",\"three\"]", handler.LastBody);
 
-        await New(handler).DeliverAsync(Ctx(), Post());
+        await New(handler).DeliverAsync(Ctx(), Post(), TestContext.Current.CancellationToken);
         Assert.Contains("\"replies\":null", handler.LastBody);
     }
 
@@ -83,7 +83,7 @@ public class HttpConnectorTests
             new MediaRef("media", "u1/y/pic2.png", "image/png", Framing: new MediaFraming(MediaFramingMode.Pad, "#112233")),
             new MediaRef("media", "u1/z/pic3.png", "image/png"),
         ]);
-        await New(handler).DeliverAsync(Ctx(), post);
+        await New(handler).DeliverAsync(Ctx(), post, TestContext.Current.CancellationToken);
 
         Assert.Contains("\"framing\":{\"mode\":\"crop\",\"background\":null,\"crop\":{\"x\":0.25,\"y\":0,\"width\":0.5,\"height\":1}}", handler.LastBody);
         Assert.Contains("\"framing\":{\"mode\":\"pad\",\"background\":\"#112233\",\"crop\":null}", handler.LastBody);
@@ -94,7 +94,7 @@ public class HttpConnectorTests
     public async Task GetLimits_reads_the_image_aspect_ratio_range()
     {
         var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"maxMediaAttachments\":10,\"imageMinAspectRatio\":0.8,\"imageMaxAspectRatio\":1.91}");
-        var limits = await New(handler).GetLimitsAsync(Ctx());
+        var limits = await New(handler).GetLimitsAsync(Ctx(), TestContext.Current.CancellationToken);
 
         Assert.Equal(0.8, limits!.ImageMinAspectRatio);
         Assert.Equal(1.91, limits.ImageMaxAspectRatio);
@@ -108,7 +108,7 @@ public class HttpConnectorTests
             new MediaRef("media", "u1/x/pic.png", "image/png", "a cat"),
             new MediaRef("media", "u1/y/pic2.png", "image/png", "a dog", IsDefault: true),
         ]);
-        await New(handler).DeliverAsync(Ctx(), post);
+        await New(handler).DeliverAsync(Ctx(), post, TestContext.Current.CancellationToken);
 
         Assert.Contains("\"isDefault\":false", handler.LastBody);
         Assert.Contains("\"isDefault\":true", handler.LastBody);
@@ -118,7 +118,7 @@ public class HttpConnectorTests
     public async Task Deliver_sends_content_rating_as_a_stable_string()
     {
         var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"success\":true}");
-        await New(handler).DeliverAsync(Ctx(), Post() with { Rating = ContentRating.Extreme });
+        await New(handler).DeliverAsync(Ctx(), Post() with { Rating = ContentRating.Extreme }, TestContext.Current.CancellationToken);
 
         Assert.Contains("\"rating\":\"extreme\"", handler.LastBody);
     }
@@ -127,7 +127,7 @@ public class HttpConnectorTests
     public async Task Deliver_failure_maps_error()
     {
         var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"success\":false,\"error\":\"login failed\"}");
-        var result = await New(handler).DeliverAsync(Ctx(), Post());
+        var result = await New(handler).DeliverAsync(Ctx(), Post(), TestContext.Current.CancellationToken);
         Assert.False(result.Success);
         Assert.Equal("login failed", result.Error);
     }
@@ -136,7 +136,7 @@ public class HttpConnectorTests
     public async Task Non_success_http_reports_unavailable()
     {
         var handler = new StubHttpHandler(HttpStatusCode.InternalServerError, "boom");
-        var result = await New(handler).DeliverAsync(Ctx(), Post());
+        var result = await New(handler).DeliverAsync(Ctx(), Post(), TestContext.Current.CancellationToken);
         Assert.False(result.Success);
         Assert.Contains("unavailable", result.Error);
     }
@@ -145,14 +145,14 @@ public class HttpConnectorTests
     public async Task IsAuthenticated_parses_response()
     {
         var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"isAuthenticated\":true}");
-        Assert.True((await New(handler).IsAuthenticatedAsync(Ctx())).IsAuthenticated);
+        Assert.True((await New(handler).IsAuthenticatedAsync(Ctx(), TestContext.Current.CancellationToken)).IsAuthenticated);
     }
 
     [Fact]
     public async Task ListTargets_parses_array()
     {
         var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"targets\":[{\"id\":\"a\",\"name\":\"Blog A\"}]}");
-        var targets = await New(handler).ListTargetsAsync(Ctx());
+        var targets = await New(handler).ListTargetsAsync(Ctx(), TestContext.Current.CancellationToken);
         Assert.Single(targets);
         Assert.Equal("Blog A", targets[0].Name);
     }
@@ -161,7 +161,7 @@ public class HttpConnectorTests
     public async Task Repost_success_maps_external_id_and_url_and_posts_to_the_repost_route()
     {
         var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"success\":true,\"externalId\":\"at://y\",\"externalUrl\":\"https://bsky.app/r\"}");
-        var result = await New(handler).RepostAsync(Ctx(), "at://x");
+        var result = await New(handler).RepostAsync(Ctx(), "at://x", ct: TestContext.Current.CancellationToken);
 
         Assert.True(result.Success);
         Assert.Equal("at://y", result.ExternalId);
@@ -174,7 +174,7 @@ public class HttpConnectorTests
     public async Task Repost_from_another_account_sends_the_source_url()
     {
         var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"success\":true}");
-        await New(handler).RepostAsync(Ctx(), "42", "https://other.example/@bob/42");
+        await New(handler).RepostAsync(Ctx(), "42", "https://other.example/@bob/42", TestContext.Current.CancellationToken);
 
         Assert.Contains("\"sourceUrl\":\"https://other.example/@bob/42\"", handler.LastBody);
     }
@@ -183,7 +183,7 @@ public class HttpConnectorTests
     public async Task Repost_failure_maps_error()
     {
         var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"success\":false,\"error\":\"not found\"}");
-        var result = await New(handler).RepostAsync(Ctx(), "at://x");
+        var result = await New(handler).RepostAsync(Ctx(), "at://x", ct: TestContext.Current.CancellationToken);
         Assert.False(result.Success);
         Assert.Equal("not found", result.Error);
     }
@@ -192,7 +192,7 @@ public class HttpConnectorTests
     public async Task Delete_success_posts_to_the_delete_route()
     {
         var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"success\":true}");
-        var deleted = await New(handler).DeleteRemoteAsync(Ctx(), "at://x");
+        var deleted = await New(handler).DeleteRemoteAsync(Ctx(), "at://x", TestContext.Current.CancellationToken);
 
         Assert.True(deleted);
         Assert.EndsWith("/connectors/BlueSky/delete", handler.LastRequest!.RequestUri!.ToString());
@@ -203,7 +203,7 @@ public class HttpConnectorTests
     public async Task Delete_failure_returns_false()
     {
         var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"success\":false,\"error\":\"gone\"}");
-        Assert.False(await New(handler).DeleteRemoteAsync(Ctx(), "at://x"));
+        Assert.False(await New(handler).DeleteRemoteAsync(Ctx(), "at://x", TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -214,8 +214,8 @@ public class HttpConnectorTests
         services.AddScoped<OperationalSecretService>();
         await using var provider = services.BuildServiceProvider();
         var secrets = provider.GetRequiredService<ISecretsProvider>();
-        await secrets.SetSecretAsync(OperationalSecretService.TumblrConsumerKey, "vault-key");
-        await secrets.SetSecretAsync(OperationalSecretService.TumblrConsumerSecret, "vault-secret");
+        await secrets.SetSecretAsync(OperationalSecretService.TumblrConsumerKey, "vault-key", TestContext.Current.CancellationToken);
+        await secrets.SetSecretAsync(OperationalSecretService.TumblrConsumerSecret, "vault-secret", TestContext.Current.CancellationToken);
 
         var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"isAuthenticated\":true}");
         var connector = new HttpConnector(
@@ -226,7 +226,7 @@ public class HttpConnectorTests
             NullLogger<HttpConnector>.Instance,
             provider.GetRequiredService<IServiceScopeFactory>());
 
-        await connector.IsAuthenticatedAsync(Ctx());
+        await connector.IsAuthenticatedAsync(Ctx(), TestContext.Current.CancellationToken);
 
         Assert.NotNull(handler.LastBody);
         using var payload = JsonDocument.Parse(handler.LastBody);
@@ -243,8 +243,8 @@ public class HttpConnectorTests
         services.AddScoped<OperationalSecretService>();
         await using var provider = services.BuildServiceProvider();
         var secrets = provider.GetRequiredService<ISecretsProvider>();
-        await secrets.SetSecretAsync(OperationalSecretService.SofurryClientId, "vault-client");
-        await secrets.SetSecretAsync(OperationalSecretService.SofurryClientSecret, "vault-secret");
+        await secrets.SetSecretAsync(OperationalSecretService.SofurryClientId, "vault-client", TestContext.Current.CancellationToken);
+        await secrets.SetSecretAsync(OperationalSecretService.SofurryClientSecret, "vault-secret", TestContext.Current.CancellationToken);
 
         var handler = new StubHttpHandler(HttpStatusCode.OK,
             "{\"authorizeUrl\":\"https://api.sofurry.com/oauth/authorize\",\"requestToken\":\"s\",\"requestTokenSecret\":\"{}\"}");
@@ -256,7 +256,7 @@ public class HttpConnectorTests
             NullLogger<HttpConnector>.Instance,
             provider.GetRequiredService<IServiceScopeFactory>());
 
-        await connector.StartAuthorizationAsync("https://app/cb", null);
+        await connector.StartAuthorizationAsync("https://app/cb", null, TestContext.Current.CancellationToken);
 
         Assert.EndsWith("/connectors/SoFurry/oauth/request-token", handler.LastRequest!.RequestUri!.ToString());
         using var payload = JsonDocument.Parse(handler.LastBody!);
@@ -273,9 +273,9 @@ public class HttpConnectorTests
         services.AddScoped<OperationalSecretService>();
         await using var provider = services.BuildServiceProvider();
         await provider.GetRequiredService<ISecretsProvider>()
-            .SetSecretAsync(OperationalSecretService.SofurryClientId, "vault-client");
+            .SetSecretAsync(OperationalSecretService.SofurryClientId, "vault-client", TestContext.Current.CancellationToken);
 
-        var json = await provider.GetRequiredService<OperationalSecretService>().ConnectorCredentialsJsonAsync("SoFurry");
+        var json = await provider.GetRequiredService<OperationalSecretService>().ConnectorCredentialsJsonAsync("SoFurry", TestContext.Current.CancellationToken);
 
         Assert.Null(json);
     }
@@ -290,11 +290,11 @@ public class HttpConnectorTests
         var secrets = provider.GetRequiredService<ISecretsProvider>();
         var operational = provider.GetRequiredService<OperationalSecretService>();
 
-        await secrets.SetSecretAsync(OperationalSecretService.DeviantartClientId, "vault-client");
-        Assert.Null(await operational.ConnectorCredentialsJsonAsync("DeviantArt"));
+        await secrets.SetSecretAsync(OperationalSecretService.DeviantartClientId, "vault-client", TestContext.Current.CancellationToken);
+        Assert.Null(await operational.ConnectorCredentialsJsonAsync("DeviantArt", TestContext.Current.CancellationToken));
 
-        await secrets.SetSecretAsync(OperationalSecretService.DeviantartClientSecret, "vault-secret");
-        var json = await operational.ConnectorCredentialsJsonAsync("DeviantArt");
+        await secrets.SetSecretAsync(OperationalSecretService.DeviantartClientSecret, "vault-secret", TestContext.Current.CancellationToken);
+        var json = await operational.ConnectorCredentialsJsonAsync("DeviantArt", TestContext.Current.CancellationToken);
         Assert.Contains("\"clientId\":\"vault-client\"", json);
         Assert.Contains("\"clientSecret\":\"vault-secret\"", json);
     }
@@ -324,8 +324,8 @@ public class HttpConnectorTests
         await using var provider = services.BuildServiceProvider();
         var operational = provider.GetRequiredService<OperationalSecretService>();
 
-        var first = await operational.ConnectorCredentialsJsonAsync("BlueSky");
-        var second = await operational.ConnectorCredentialsJsonAsync("BlueSky");
+        var first = await operational.ConnectorCredentialsJsonAsync("BlueSky", TestContext.Current.CancellationToken);
+        var second = await operational.ConnectorCredentialsJsonAsync("BlueSky", TestContext.Current.CancellationToken);
 
         Assert.NotNull(first);
         Assert.Equal(first, second);
@@ -346,7 +346,7 @@ public class HttpConnectorTests
         });
         var data = "postyfox"u8.ToArray();
         Assert.True(ec.VerifyData(data, ec.SignData(data, System.Security.Cryptography.HashAlgorithmName.SHA256), System.Security.Cryptography.HashAlgorithmName.SHA256));
-        Assert.Contains(await operational.ListAsync(), s => s.Key == OperationalSecretService.BlueskyOAuthClientKey && s.Configured);
+        Assert.Contains(await operational.ListAsync(TestContext.Current.CancellationToken), s => s.Key == OperationalSecretService.BlueskyOAuthClientKey && s.Configured);
     }
 
     [Fact]
@@ -357,10 +357,10 @@ public class HttpConnectorTests
         await using var _ = provider;
         var ctx = Ctx();
 
-        var result = await connector.DeliverAsync(ctx, Post());
+        var result = await connector.DeliverAsync(ctx, Post(), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success);
-        Assert.Equal("{\"Did\":\"did:plc:a\"}", await secrets.GetSecretAsync(UserConnectorService.SecretName(ctx.ConnectorId, ctx.UserId)));
+        Assert.Equal("{\"Did\":\"did:plc:a\"}", await secrets.GetSecretAsync(UserConnectorService.SecretName(ctx.ConnectorId, ctx.UserId), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -371,12 +371,12 @@ public class HttpConnectorTests
         await using var _ = provider;
         var ctx = Ctx();
         var name = UserConnectorService.SecretName(ctx.ConnectorId, ctx.UserId);
-        await secrets.SetSecretAsync(name, "original");
+        await secrets.SetSecretAsync(name, "original", TestContext.Current.CancellationToken);
 
-        await connector.IsAuthenticatedAsync(ctx);
-        await connector.DeleteRemoteAsync(ctx, "x");
+        await connector.IsAuthenticatedAsync(ctx, TestContext.Current.CancellationToken);
+        await connector.DeleteRemoteAsync(ctx, "x", TestContext.Current.CancellationToken);
 
-        Assert.Equal("original", await secrets.GetSecretAsync(name));
+        Assert.Equal("original", await secrets.GetSecretAsync(name, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -386,7 +386,7 @@ public class HttpConnectorTests
         var (connector, _, provider) = WithSecrets(handler);
         await using var __ = provider;
 
-        await connector.CompleteAuthorizationAsync("state", "{}", "code", "https://bsky.social");
+        await connector.CompleteAuthorizationAsync("state", "{}", "code", "https://bsky.social", TestContext.Current.CancellationToken);
 
         using var payload = JsonDocument.Parse(handler.LastBody!);
         Assert.Equal("https://bsky.social", payload.RootElement.GetProperty("issuer").GetString());
@@ -400,7 +400,7 @@ public class HttpConnectorTests
         var (connector, _, provider) = WithSecrets(handler);
         await using var __ = provider;
 
-        var json = await connector.GetOAuthClientDocumentAsync("jwks");
+        var json = await connector.GetOAuthClientDocumentAsync("jwks", TestContext.Current.CancellationToken);
 
         Assert.Equal("{\"keys\":[{\"kty\":\"EC\"}]}", json);
         Assert.EndsWith("/connectors/BlueSky/oauth/client-document/jwks", handler.LastRequest!.RequestUri!.ToString());
@@ -418,11 +418,11 @@ public class HttpConnectorTests
         var secrets = provider.GetRequiredService<ISecretsProvider>();
         var operational = provider.GetRequiredService<OperationalSecretService>();
 
-        await secrets.SetSecretAsync(OperationalSecretService.LinkedinClientId, "li-client");
-        Assert.Null(await operational.ConnectorCredentialsJsonAsync("LinkedIn"));
+        await secrets.SetSecretAsync(OperationalSecretService.LinkedinClientId, "li-client", TestContext.Current.CancellationToken);
+        Assert.Null(await operational.ConnectorCredentialsJsonAsync("LinkedIn", TestContext.Current.CancellationToken));
 
-        await secrets.SetSecretAsync(OperationalSecretService.LinkedinClientSecret, "li-secret");
-        var json = await operational.ConnectorCredentialsJsonAsync("LinkedIn");
+        await secrets.SetSecretAsync(OperationalSecretService.LinkedinClientSecret, "li-secret", TestContext.Current.CancellationToken);
+        var json = await operational.ConnectorCredentialsJsonAsync("LinkedIn", TestContext.Current.CancellationToken);
         Assert.Contains("\"clientId\":\"li-client\"", json);
         Assert.Contains("\"clientSecret\":\"li-secret\"", json);
     }

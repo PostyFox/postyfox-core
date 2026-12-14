@@ -7,6 +7,7 @@ import { limitsFromSpec, TOYHOUSE_SPEC } from "../media/specs.js";
 import { fetchMedia, withVideoAsGif, type VideoAsGifConfig } from "../media/video-as-gif.js";
 import { challengeSolverFromEnv } from "../scraping/challenge-solver.js";
 import { throwIfCloudflareChallenge } from "../scraping/cloudflare.js";
+import { mediaBlob } from "../media/blob.js";
 import {
   CookieScraperSession,
   type ScraperResponse,
@@ -126,7 +127,7 @@ export class ToyhouseConnector implements Connector {
         formData.set("referer_url", `${BASE_URL}/~images/upload`);
         formData.set(
           "image",
-          new Blob([normalized.bytes], { type: normalized.contentType }),
+          mediaBlob(normalized.bytes, normalized.contentType),
           basename(input.media.key) || "image",
         );
         formData.set("image_zoom", "");

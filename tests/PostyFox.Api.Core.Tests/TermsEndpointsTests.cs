@@ -31,8 +31,8 @@ public class TermsEndpointsTests
         using var factory = new CustomWebApplicationFactory();
         using var client = factory.CreateClient();
 
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/templates")).StatusCode);
-        var status = await client.GetFromJsonAsync<TermsStatusDto>("/api/terms");
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/templates", TestContext.Current.CancellationToken)).StatusCode);
+        var status = await client.GetFromJsonAsync<TermsStatusDto>("/api/terms", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Null(status!.Current);
     }
 
@@ -44,28 +44,28 @@ public class TermsEndpointsTests
 
         var v1 = await Publish(client, "# Terms v1");
 
-        var blocked = await client.GetAsync("/api/templates");
+        var blocked = await client.GetAsync("/api/templates", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
         Assert.Equal("terms_not_accepted", await ProblemCode(blocked));
 
         // Exempt: reading terms, admin detection and anonymous endpoints.
-        var status = await client.GetFromJsonAsync<TermsStatusDto>("/api/terms");
+        var status = await client.GetFromJsonAsync<TermsStatusDto>("/api/terms", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("# Terms v1", status!.Current!.Content);
         Assert.False(status.Accepted);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/admin/access")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/version")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/admin/access", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/version", TestContext.Current.CancellationToken)).StatusCode);
 
-        var accept = await client.PostAsJsonAsync("/api/terms/accept", new { version = v1.Version });
+        var accept = await client.PostAsJsonAsync("/api/terms/accept", new { version = v1.Version }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, accept.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/templates")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/templates", TestContext.Current.CancellationToken)).StatusCode);
 
         var v2 = await Publish(client, "# Terms v2");
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/templates")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/templates", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict,
-            (await client.PostAsJsonAsync("/api/terms/accept", new { version = v1.Version })).StatusCode);
+            (await client.PostAsJsonAsync("/api/terms/accept", new { version = v1.Version }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent,
-            (await client.PostAsJsonAsync("/api/terms/accept", new { version = v2.Version })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/templates")).StatusCode);
+            (await client.PostAsJsonAsync("/api/terms/accept", new { version = v2.Version }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/templates", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -76,13 +76,13 @@ public class TermsEndpointsTests
         await Publish(client, "# Bad terms");
 
         var fixedTerms = await Publish(client, "# Fixed terms");
-        Assert.Equal("# Fixed terms", (await client.GetFromJsonAsync<TermsStatusDto>("/api/terms"))!.Current!.Content);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/templates")).StatusCode);
+        Assert.Equal("# Fixed terms", (await client.GetFromJsonAsync<TermsStatusDto>("/api/terms", cancellationToken: TestContext.Current.CancellationToken))!.Current!.Content);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/templates", TestContext.Current.CancellationToken)).StatusCode);
 
-        var off = await client.PutAsJsonAsync("/api/admin/terms", new { content = "  " });
+        var off = await client.PutAsJsonAsync("/api/admin/terms", new { content = "  " }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, off.StatusCode);
-        Assert.Null((await client.GetFromJsonAsync<TermsStatusDto>("/api/terms"))!.Current);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/templates")).StatusCode);
+        Assert.Null((await client.GetFromJsonAsync<TermsStatusDto>("/api/terms", cancellationToken: TestContext.Current.CancellationToken))!.Current);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/templates", TestContext.Current.CancellationToken)).StatusCode);
         Assert.True(fixedTerms.Version > 1);
         using var scope = factory.Services.CreateScope();
         Assert.Empty(scope.ServiceProvider.GetRequiredService<AppDbContext>().TermsAcceptances);
@@ -94,18 +94,18 @@ public class TermsEndpointsTests
         using var anonymous = new CustomWebApplicationFactory { DevMode = false };
         using var client = anonymous.CreateClient();
 
-        Assert.Equal(HttpStatusCode.NoContent, (await client.GetAsync("/api/terms/current")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.GetAsync("/api/terms/current", TestContext.Current.CancellationToken)).StatusCode);
 
         using (var scope = anonymous.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.TermsOfService.Add(new TermsOfService { Content = "# Terms", PublishedByUserId = "admin", PublishedAt = DateTimeOffset.UtcNow });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var terms = await client.GetFromJsonAsync<TermsDto>("/api/terms/current");
+        var terms = await client.GetFromJsonAsync<TermsDto>("/api/terms/current", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("# Terms", terms!.Content);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/terms")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/terms", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public class TermsEndpointsTests
         using var factory = new CustomWebApplicationFactory();
         using var client = factory.CreateClient();
 
-        var put = await client.PutAsJsonAsync("/api/admin/terms", new { content = "# Terms" });
+        var put = await client.PutAsJsonAsync("/api/admin/terms", new { content = "# Terms" }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, put.StatusCode);
     }
@@ -124,18 +124,18 @@ public class TermsEndpointsTests
     {
         using var factory = new CustomWebApplicationFactory { DevAdmin = true };
         using var client = factory.CreateClient();
-        var key = await (await client.PostAsJsonAsync("/api/profile/keys", new { name = "script" }))
-            .Content.ReadFromJsonAsync<ApiKeyCreatedDto>();
+        var key = await (await client.PostAsJsonAsync("/api/profile/keys", new { name = "script" }, cancellationToken: TestContext.Current.CancellationToken))
+            .Content.ReadFromJsonAsync<ApiKeyCreatedDto>(cancellationToken: TestContext.Current.CancellationToken);
         var v1 = await Publish(client, "# Terms");
 
         using var external = factory.CreateClient();
         external.DefaultRequestHeaders.Add("X-API-Key", key!.ApiKey);
-        var blocked = await external.GetAsync("/api/templates");
+        var blocked = await external.GetAsync("/api/templates", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
         Assert.Equal("terms_not_accepted", await ProblemCode(blocked));
 
-        await client.PostAsJsonAsync("/api/terms/accept", new { version = v1.Version });
-        Assert.Equal(HttpStatusCode.OK, (await external.GetAsync("/api/templates")).StatusCode);
+        await client.PostAsJsonAsync("/api/terms/accept", new { version = v1.Version }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, (await external.GetAsync("/api/templates", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public class TermsEndpointsTests
         using var factory = new CustomWebApplicationFactory { DevAdmin = true };
         using var client = factory.CreateClient();
         var v1 = await Publish(client, "# Terms");
-        await client.PostAsJsonAsync("/api/terms/accept", new { version = v1.Version });
+        await client.PostAsJsonAsync("/api/terms/accept", new { version = v1.Version }, cancellationToken: TestContext.Current.CancellationToken);
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -157,27 +157,27 @@ public class TermsEndpointsTests
                 InviteId = Guid.NewGuid(),
                 CreatedAt = DateTimeOffset.UtcNow
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         client.DefaultRequestHeaders.Add("X-Act-As", "owner-1");
 
-        var blocked = await client.GetAsync("/api/templates");
+        var blocked = await client.GetAsync("/api/templates", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
         Assert.Equal("owner_terms_not_accepted", await ProblemCode(blocked));
-        var status = await client.GetFromJsonAsync<TermsStatusDto>("/api/terms");
+        var status = await client.GetFromJsonAsync<TermsStatusDto>("/api/terms", cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(status!.Accepted);
         Assert.False(status.OwnerAccepted);
 
         // Accepting while acting as the owner records the member's own acceptance, not the owner's.
-        await client.PostAsJsonAsync("/api/terms/accept", new { version = v1.Version });
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/templates")).StatusCode);
+        await client.PostAsJsonAsync("/api/terms/accept", new { version = v1.Version }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/templates", TestContext.Current.CancellationToken)).StatusCode);
 
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.TermsAcceptances.Add(new TermsAcceptance { UserId = "owner-1", TermsVersion = v1.Version, AcceptedAt = DateTimeOffset.UtcNow });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/templates")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/templates", TestContext.Current.CancellationToken)).StatusCode);
     }
 }

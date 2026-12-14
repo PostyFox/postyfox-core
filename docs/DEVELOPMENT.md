@@ -6,7 +6,7 @@ How to run, build, test and configure postyfox-core. For how the system fits tog
 ## Prerequisites
 
 - .NET 11 SDK
-- Node.js 24 and npm (for `src/connectors-node`)
+- Node.js 26 and npm (for `src/connectors-node`)
 - Docker or Podman
 - The Six Labors licence file (`sixlabors.lic`) in the repo root; see [ImageSharp licence](#imagesharp-licence)
 

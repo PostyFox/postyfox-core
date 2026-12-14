@@ -11,7 +11,7 @@ public class AuthTests
     {
         using var factory = new CustomWebApplicationFactory { DevMode = false };
         var client = factory.CreateClient();
-        var resp = await client.GetAsync("/api/templates");
+        var resp = await client.GetAsync("/api/templates", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
     }
 
@@ -20,7 +20,7 @@ public class AuthTests
     {
         using var factory = new CustomWebApplicationFactory { DevMode = false };
         var client = factory.CreateClient();
-        var resp = await client.GetAsync("/healthz");
+        var resp = await client.GetAsync("/healthz", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
     }
 }

@@ -4,7 +4,7 @@
   "description": "PostyFox Node delivery connectors for Bluesky, Tumblr, FurAffinity, Toyhouse, X, Instagram and Fediverse platforms.",
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "scripts": {
     "build": "tsc",
@@ -13,29 +13,29 @@
     "test": "node --import tsx --test \"test/**/*.test.ts\""
   },
   "dependencies": {
-    "@atproto/api": "^0.33.1",
-    "@atproto/common-web": "^0.5.21",
-    "@atproto/oauth-client-node": "^0.5.24",
-    "@aws-sdk/client-s3": "^3.1185.0",
+    "@atproto/api": "^0.34.0",
+    "@atproto/common-web": "^0.5.22",
+    "@atproto/oauth-client-node": "^0.6.0",
+    "@aws-sdk/client-s3": "^3.1189.0",
     "@fastify/rate-limit": "^11.3.0",
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/auto-instrumentations-node": "^0.84.1",
     "@opentelemetry/sdk-node": "^0.302.0",
     "@studiofed/client": "^0.2.0",
-    "fastify": "^5.12.8",
+    "fastify": "^5.12.9",
     "fluent-ffmpeg": "^2.1.3",
     "megalodon": "^10.3.1",
-    "node-html-parser": "^9.0.15",
+    "node-html-parser": "^9.0.22",
     "oauth-1.0a": "^2.2.6",
     "rettiwt-api": "^7.2.0",
     "sharp": "^0.35.6",
-    "tough-cookie": "^6.1.0",
+    "tough-cookie": "^6.1.1",
     "tumblr.js": "^5.0.1"
   },
   "devDependencies": {
     "@types/fluent-ffmpeg": "^2.1.28",
-    "@types/node": "^24.19.4",
-    "tsx": "^4.23.15",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2"
   },
   "overrides": {
@@ -43,6 +43,9 @@
     "ws": "8.23.1",
     "rimraf": {
       "glob": "^15.0.0"
+    },
+    "rettiwt-api": {
+      "node-html-parser": "$node-html-parser"
     }
   }
 }

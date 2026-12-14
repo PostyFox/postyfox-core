@@ -12,14 +12,14 @@ public class ServiceDefinitionSeederTests
     {
         using var db = new SqliteDb();
 
-        await ServiceDefinitionSeeder.SeedAsync(db.Context);
+        await ServiceDefinitionSeeder.SeedAsync(db.Context, TestContext.Current.CancellationToken);
         var firstCount = db.Context.ServiceDefinitions.Count();
         Assert.Equal(ServiceDefinitionSeeder.Definitions.Length, firstCount);
         Assert.Contains(db.Context.ServiceDefinitions, s => s.Id == "DiscordWH");
         Assert.Contains(db.Context.ServiceDefinitions, s =>
             s.Id == "FurAffinity" && s.SecureConfigSchema == null);
 
-        await ServiceDefinitionSeeder.SeedAsync(db.Context); // run again
+        await ServiceDefinitionSeeder.SeedAsync(db.Context, TestContext.Current.CancellationToken); // run again
         Assert.Equal(firstCount, db.Context.ServiceDefinitions.Count());
     }
 

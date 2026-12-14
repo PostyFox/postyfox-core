@@ -48,7 +48,7 @@ dotnet test
 cd src/connectors-node && npm ci && npm test
 ```
 
-Requires the .NET 11 SDK and Node.js 24. Tests need no Docker.
+Requires the .NET 11 SDK and Node.js 26. Tests need no Docker.
 
 ## How it's built
 

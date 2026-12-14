@@ -45,9 +45,9 @@ public class PostLifecycleServiceTests
         var post = await SeedAsync(db, "u1", ("DiscordWH", TargetStatus.Delivered));
         post.RootStatus = status;
         post.UpdatedAt = Now.AddDays(-1);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var outcome = await New(db, new FakeObjectStore()).RenameAsync("u1", post.Id, "  What this was about  ");
+        var outcome = await New(db, new FakeObjectStore()).RenameAsync("u1", post.Id, "  What this was about  ", TestContext.Current.CancellationToken);
 
         Assert.Equal(RenameOutcome.Renamed, outcome);
         var reloaded = db.Posts.Single();
@@ -67,9 +67,9 @@ public class PostLifecycleServiceTests
         using var db = TestDbContext.Create();
         var post = await SeedAsync(db, "u1", ("DiscordWH", TargetStatus.Queued));
         post.RootStatus = status;
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var outcome = await New(db, new FakeObjectStore()).RenameAsync("u1", post.Id, "new");
+        var outcome = await New(db, new FakeObjectStore()).RenameAsync("u1", post.Id, "new", TestContext.Current.CancellationToken);
 
         Assert.Equal(RenameOutcome.NotFinished, outcome);
         Assert.Equal("t", db.Posts.Single().Title);
@@ -81,9 +81,9 @@ public class PostLifecycleServiceTests
         using var db = TestDbContext.Create();
         var post = await SeedAsync(db, "u1", ("DiscordWH", TargetStatus.Delivered));
         post.RootStatus = PostRootStatus.Delivered;
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var outcome = await New(db, new FakeObjectStore()).RenameAsync("u2", post.Id, "new");
+        var outcome = await New(db, new FakeObjectStore()).RenameAsync("u2", post.Id, "new", TestContext.Current.CancellationToken);
 
         Assert.Equal(RenameOutcome.NotFound, outcome);
         Assert.Equal("t", db.Posts.Single().Title);
@@ -97,7 +97,7 @@ public class PostLifecycleServiceTests
         using var db = TestDbContext.Create();
         var post = await SeedAsync(db, "u1", ("DiscordWH", TargetStatus.Queued), ("BlueSky", TargetStatus.Ready));
 
-        var outcome = await New(db, new FakeObjectStore()).CancelAsync("u1", post.Id);
+        var outcome = await New(db, new FakeObjectStore()).CancelAsync("u1", post.Id, TestContext.Current.CancellationToken);
 
         Assert.Equal(CancelOutcome.Cancelled, outcome);
         var reloaded = db.Posts.Single();
@@ -114,7 +114,7 @@ public class PostLifecycleServiceTests
             ("BlueSky", TargetStatus.Delivering),
             ("Mastodon", TargetStatus.Queued));
 
-        var outcome = await New(db, new FakeObjectStore()).CancelAsync("u1", post.Id);
+        var outcome = await New(db, new FakeObjectStore()).CancelAsync("u1", post.Id, TestContext.Current.CancellationToken);
 
         Assert.Equal(CancelOutcome.Cancelled, outcome);
         Assert.Equal(TargetStatus.Delivered, db.PostTargets.Single(t => t.Platform == "DiscordWH").Status);
@@ -128,7 +128,7 @@ public class PostLifecycleServiceTests
         using var db = TestDbContext.Create();
         var post = await SeedAsync(db, "u1", ("DiscordWH", TargetStatus.Delivered));
 
-        var outcome = await New(db, new FakeObjectStore()).CancelAsync("u1", post.Id);
+        var outcome = await New(db, new FakeObjectStore()).CancelAsync("u1", post.Id, TestContext.Current.CancellationToken);
 
         Assert.Equal(CancelOutcome.NothingToCancel, outcome);
     }
@@ -139,7 +139,7 @@ public class PostLifecycleServiceTests
         using var db = TestDbContext.Create();
         var post = await SeedAsync(db, "u1", ("DiscordWH", TargetStatus.Queued));
 
-        var outcome = await New(db, new FakeObjectStore()).CancelAsync("someone-else", post.Id);
+        var outcome = await New(db, new FakeObjectStore()).CancelAsync("someone-else", post.Id, TestContext.Current.CancellationToken);
 
         Assert.Equal(CancelOutcome.NotFound, outcome);
         Assert.Equal(TargetStatus.Queued, db.PostTargets.Single().Status); // untouched
@@ -156,9 +156,9 @@ public class PostLifecycleServiceTests
             Id = Guid.NewGuid(), PostTargetId = target.Id, Action = AutomationAction.Delete,
             DelayHours = 6, Status = AutomationStatus.Pending, CreatedAt = Now
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var outcome = await New(db, new FakeObjectStore()).CancelAsync("u1", post.Id);
+        var outcome = await New(db, new FakeObjectStore()).CancelAsync("u1", post.Id, TestContext.Current.CancellationToken);
 
         Assert.Equal(CancelOutcome.Cancelled, outcome);
         Assert.Equal(AutomationStatus.Cancelled, db.PostTargetAutomations.Single().Status);
@@ -175,7 +175,7 @@ public class PostLifecycleServiceTests
         store.Text[$"post/{post.Id}/title"] = "t";
         store.Text[$"post/{post.Id}/description"] = "d";
 
-        var deleted = await New(db, store).DeleteAsync("u1", post.Id);
+        var deleted = await New(db, store).DeleteAsync("u1", post.Id, TestContext.Current.CancellationToken);
 
         Assert.True(deleted);
         Assert.Empty(db.Posts);
@@ -190,7 +190,7 @@ public class PostLifecycleServiceTests
         using var db = TestDbContext.Create();
         var post = await SeedAsync(db, "u1", ("DiscordWH", TargetStatus.Delivered));
 
-        var deleted = await New(db, new FakeObjectStore()).DeleteAsync("someone-else", post.Id);
+        var deleted = await New(db, new FakeObjectStore()).DeleteAsync("someone-else", post.Id, TestContext.Current.CancellationToken);
 
         Assert.False(deleted);
         Assert.Single(db.Posts);
@@ -221,7 +221,7 @@ public class PostLifecycleServiceTests
         var draft = await SeedAsync(db, "u1", ("DiscordWH", TargetStatus.Queued));
         await SetRootStatusAsync(db, draft, PostRootStatus.Draft);
 
-        var count = await New(db, store).DeleteAllHistoryAsync("u1");
+        var count = await New(db, store).DeleteAllHistoryAsync("u1", TestContext.Current.CancellationToken);
 
         Assert.Equal(3, count);
         var remaining = db.Posts.Select(p => p.Id).ToHashSet();
@@ -237,7 +237,7 @@ public class PostLifecycleServiceTests
         var theirs = await SeedAsync(db, "someone-else", ("DiscordWH", TargetStatus.Delivered));
         await SetRootStatusAsync(db, theirs, PostRootStatus.Delivered);
 
-        var count = await New(db, new FakeObjectStore()).DeleteAllHistoryAsync("u1");
+        var count = await New(db, new FakeObjectStore()).DeleteAllHistoryAsync("u1", TestContext.Current.CancellationToken);
 
         Assert.Equal(1, count);
         Assert.Equal(theirs.Id, db.Posts.Single().Id);
@@ -248,7 +248,7 @@ public class PostLifecycleServiceTests
     {
         using var db = TestDbContext.Create();
 
-        var count = await New(db, new FakeObjectStore()).DeleteAllHistoryAsync("u1");
+        var count = await New(db, new FakeObjectStore()).DeleteAllHistoryAsync("u1", TestContext.Current.CancellationToken);
 
         Assert.Equal(0, count);
     }

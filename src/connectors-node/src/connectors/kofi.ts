@@ -5,6 +5,7 @@ import { mediaStoreFromEnv, type MediaStore } from "../media-store.js";
 import { KOFI_SPEC, limitsFromSpec } from "../media/specs.js";
 import { fetchMedia, withVideoAsGif, type VideoAsGifConfig } from "../media/video-as-gif.js";
 import { throwIfCloudflareChallenge } from "../scraping/cloudflare.js";
+import { mediaBlob } from "../media/blob.js";
 import {
   CookieScraperSession,
   type ScraperResponse,
@@ -152,7 +153,7 @@ export class KofiConnector implements Connector {
       const filename = basename(media.key) || "image";
       const form = new FormData();
       form.set("__RequestVerificationToken", token);
-      form.set("file[0]", new Blob([bytes], { type: media.contentType }), filename);
+      form.set("file[0]", mediaBlob(bytes, media.contentType), filename);
       form.set("filenames", filename);
 
       const upload = await session.request("/api/media/gallery-item/upload?throwOnError=true", {

@@ -24,10 +24,10 @@ public class MediaEndpointsTests(CustomWebApplicationFactory factory) : IClassFi
         file.Headers.ContentType = new MediaTypeHeaderValue("image/png");
         form.Add(file, "file", "pic.png");
 
-        var resp = await _client.PostAsync("/api/media", form);
+        var resp = await _client.PostAsync("/api/media", form, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
 
-        var media = await resp.Content.ReadFromJsonAsync<MediaRef>();
+        var media = await resp.Content.ReadFromJsonAsync<MediaRef>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("media", media!.Container);
         Assert.Equal("image/png", media.ContentType);
         Assert.Contains("dev-user", media.Key);
@@ -38,7 +38,7 @@ public class MediaEndpointsTests(CustomWebApplicationFactory factory) : IClassFi
     public async Task Upload_without_file_is_bad_request()
     {
         using var form = new MultipartFormDataContent();
-        var resp = await _client.PostAsync("/api/media", form);
+        var resp = await _client.PostAsync("/api/media", form, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
     }
 
@@ -48,20 +48,20 @@ public class MediaEndpointsTests(CustomWebApplicationFactory factory) : IClassFi
         using var factory = new CustomWebApplicationFactory { MediaMaxUploadSizeBytes = 31_457_280 };
         using var client = factory.CreateClient();
 
-        var resp = await client.GetAsync("/api/media/limits");
+        var resp = await client.GetAsync("/api/media/limits", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
-        var limits = await resp.Content.ReadFromJsonAsync<MediaLimitsDto>();
+        var limits = await resp.Content.ReadFromJsonAsync<MediaLimitsDto>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(31_457_280, limits!.MaxUploadSizeBytes);
     }
 
     [Fact]
     public async Task Limits_reports_null_when_unconfigured()
     {
-        var resp = await _client.GetAsync("/api/media/limits");
+        var resp = await _client.GetAsync("/api/media/limits", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
-        var limits = await resp.Content.ReadFromJsonAsync<MediaLimitsDto>();
+        var limits = await resp.Content.ReadFromJsonAsync<MediaLimitsDto>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Null(limits!.MaxUploadSizeBytes);
     }
 
@@ -78,11 +78,11 @@ public class MediaEndpointsTests(CustomWebApplicationFactory factory) : IClassFi
         var store = new StagingStore { [(MediaContainers.Staging, StagedKey)] = [1, 2, 3] };
         using var f = StagedFactory(store);
 
-        var resp = await f.CreateClient().GetAsync($"/api/media/staged/{StagedKey}");
+        var resp = await f.CreateClient().GetAsync($"/api/media/staged/{StagedKey}", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
         Assert.Equal("image/jpeg", resp.Content.Headers.ContentType?.MediaType);
-        Assert.Equal(new byte[] { 1, 2, 3 }, await resp.Content.ReadAsByteArrayAsync());
+        Assert.Equal(new byte[] { 1, 2, 3 }, await resp.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public class MediaEndpointsTests(CustomWebApplicationFactory factory) : IClassFi
         var store = new StagingStore { [(MediaContainers.Staging, StagedKey)] = [1, 2, 3] };
         using var f = StagedFactory(store);
 
-        var resp = await f.CreateClient().SendAsync(new HttpRequestMessage(HttpMethod.Head, $"/api/media/staged/{StagedKey}"));
+        var resp = await f.CreateClient().SendAsync(new HttpRequestMessage(HttpMethod.Head, $"/api/media/staged/{StagedKey}"), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
         Assert.Equal("image/jpeg", resp.Content.Headers.ContentType?.MediaType);
@@ -102,7 +102,7 @@ public class MediaEndpointsTests(CustomWebApplicationFactory factory) : IClassFi
     {
         using var f = StagedFactory(new StagingStore());
 
-        var resp = await f.CreateClient().GetAsync($"/api/media/staged/{StagedKey}");
+        var resp = await f.CreateClient().GetAsync($"/api/media/staged/{StagedKey}", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, resp.StatusCode);
     }
@@ -118,7 +118,7 @@ public class MediaEndpointsTests(CustomWebApplicationFactory factory) : IClassFi
         var store = new StagingStore { [(MediaContainers.Staging, Uri.UnescapeDataString(key))] = [1] };
         using var f = StagedFactory(store);
 
-        var resp = await f.CreateClient().GetAsync($"/api/media/staged/{key}");
+        var resp = await f.CreateClient().GetAsync($"/api/media/staged/{key}", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, resp.StatusCode);
     }

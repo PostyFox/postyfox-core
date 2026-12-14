@@ -30,11 +30,11 @@ public class TextTemplatePipelineTests
         {
             var textTemplates = scope.ServiceProvider.GetRequiredService<TextTemplateService>();
             await textTemplates.UpsertAsync("u1", new TextTemplateUpsertRequest(
-                null, "mention", "friend", new Dictionary<Guid, string> { [cidA] = "@alice" }));
+                null, "mention", "friend", new Dictionary<Guid, string> { [cidA] = "@alice" }), TestContext.Current.CancellationToken);
 
             var intake = scope.ServiceProvider.GetRequiredService<PostIntakeService>();
             await intake.CreateAsync("u1", new CreatePostRequest(
-                [cidA, cidB], null, "Hi {{tt:mention}}!", null, null, null, null, null, null));
+                [cidA, cidB], null, "Hi {{tt:mention}}!", null, null, null, null, null, null), TestContext.Current.CancellationToken);
         }
 
         var targets = await h.InScopeAsync(db => db.PostTargets.ToListAsync());
@@ -61,7 +61,7 @@ public class TextTemplatePipelineTests
         {
             var textTemplates = scope.ServiceProvider.GetRequiredService<TextTemplateService>();
             var created = await textTemplates.UpsertAsync("u1", new TextTemplateUpsertRequest(
-                null, "mention", "old-value", new Dictionary<Guid, string>()));
+                null, "mention", "old-value", new Dictionary<Guid, string>()), TestContext.Current.CancellationToken);
             textTemplateId = created.Id;
         }
 
@@ -90,13 +90,13 @@ public class TextTemplatePipelineTests
         {
             var textTemplates = scope.ServiceProvider.GetRequiredService<TextTemplateService>();
             await textTemplates.UpsertAsync("u1", new TextTemplateUpsertRequest(
-                textTemplateId, "mention", "new-value", new Dictionary<Guid, string>()));
+                textTemplateId, "mention", "new-value", new Dictionary<Guid, string>()), TestContext.Current.CancellationToken);
         }
 
         using (var scope = h.Services.CreateScope())
         {
             var generate = scope.ServiceProvider.GetRequiredService<IMessageHandler<GenerateTargetCommand>>();
-            await generate.HandleAsync(new GenerateTargetCommand { PostId = postId, TargetId = targetId }, default);
+            await generate.HandleAsync(new GenerateTargetCommand { PostId = postId, TargetId = targetId }, TestContext.Current.CancellationToken);
         }
 
         var target = await h.InScopeAsync(db => db.PostTargets.FirstAsync());

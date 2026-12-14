@@ -8,6 +8,7 @@ import { FURAFFINITY_SPEC, limitsFromSpec } from "../media/specs.js";
 import { fetchMedia, withVideoAsGif, type VideoAsGifConfig } from "../media/video-as-gif.js";
 import { challengeSolverFromEnv } from "../scraping/challenge-solver.js";
 import { throwIfCloudflareChallenge } from "../scraping/cloudflare.js";
+import { mediaBlob } from "../media/blob.js";
 import {
   CookieScraperSession,
   type ScraperResponse,
@@ -149,7 +150,7 @@ export class FurAffinityConnector implements Connector {
         upload.set("submission_type", "submission");
         upload.set(
           "submission",
-          new Blob([normalized.bytes], { type: normalized.contentType }),
+          mediaBlob(normalized.bytes, normalized.contentType),
           basename(input.media.key) || "submission",
         );
         upload.set("thumbnail", new Blob([thumbnail], { type: "image/jpeg" }), "thumbnail.jpg");

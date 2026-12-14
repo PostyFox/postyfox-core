@@ -67,7 +67,7 @@ public class ConnectorCookiePairingServiceTests
         var connectorId = await SeedAsync(db);
         var secrets = new FakeSecretStore();
 
-        await Service(db, secrets).PairAsync("u1", "FurAffinity", null, ValidCookies, "Browser/1.0");
+        await Service(db, secrets).PairAsync("u1", "FurAffinity", null, ValidCookies, "Browser/1.0", TestContext.Current.CancellationToken);
 
         using var json = JsonDocument.Parse(secrets.Store[UserConnectorService.SecretName(connectorId, "u1")]);
         Assert.Equal("Browser/1.0", json.RootElement.GetProperty("UserAgent").GetString());
@@ -79,10 +79,10 @@ public class ConnectorCookiePairingServiceTests
         using var db = TestDbContext.Create();
         var connectorId = await SeedAsync(db);
         db.ServiceDefinitions.Single(s => s.Id == "FurAffinity").UsePairedUserAgent = false;
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var secrets = new FakeSecretStore();
 
-        await Service(db, secrets).PairAsync("u1", "FurAffinity", null, ValidCookies, "Browser/1.0");
+        await Service(db, secrets).PairAsync("u1", "FurAffinity", null, ValidCookies, "Browser/1.0", TestContext.Current.CancellationToken);
 
         var stored = secrets.Store[UserConnectorService.SecretName(connectorId, "u1")];
         Assert.DoesNotContain("UserAgent", stored);
@@ -104,7 +104,7 @@ public class ConnectorCookiePairingServiceTests
             ["a"] = "session-a",
             ["b"] = "session-b",
             ["tracking"] = "must-not-be-stored"
-        });
+        }, ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(ConnectorCookiePairOutcome.Connected, result.Outcome);
         Assert.Equal(connectorId, result.ConnectorId);
@@ -131,7 +131,7 @@ public class ConnectorCookiePairingServiceTests
             ["a"] = "session-a",
             ["b"] = "session-b",
             ["cf_clearance"] = "cleared-token"
-        });
+        }, ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(ConnectorCookiePairOutcome.Connected, result.Outcome);
         var stored = secrets.Store[UserConnectorService.SecretName(connectorId, "u1")];
@@ -150,7 +150,7 @@ public class ConnectorCookiePairingServiceTests
         var secrets = new FakeSecretStore();
         var service = Service(db, secrets);
 
-        var result = await service.PairAsync("u1", "FurAffinity", null, ValidCookies);
+        var result = await service.PairAsync("u1", "FurAffinity", null, ValidCookies, ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(ConnectorCookiePairOutcome.Connected, result.Outcome);
         var stored = secrets.Store[UserConnectorService.SecretName(connectorId, "u1")];
@@ -163,11 +163,11 @@ public class ConnectorCookiePairingServiceTests
     {
         using var db = TestDbContext.Create();
         SeedDefinition(db, "FurAffinity");
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var secrets = new FakeSecretStore();
         var service = Service(db, secrets);
 
-        var result = await service.PairAsync("u1", "FurAffinity", null, ValidCookies);
+        var result = await service.PairAsync("u1", "FurAffinity", null, ValidCookies, ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(ConnectorCookiePairOutcome.Connected, result.Outcome);
         var created = Assert.Single(db.UserConnectors);
@@ -187,11 +187,11 @@ public class ConnectorCookiePairingServiceTests
 
         Assert.Equal(
             ConnectorCookiePairOutcome.AmbiguousConnector,
-            (await service.PairAsync("u1", "FurAffinity", null, ValidCookies)).Outcome);
+            (await service.PairAsync("u1", "FurAffinity", null, ValidCookies, ct: TestContext.Current.CancellationToken)).Outcome);
         // …but naming one resolves it.
         Assert.Equal(
             ConnectorCookiePairOutcome.Connected,
-            (await service.PairAsync("u1", null, second, ValidCookies)).Outcome);
+            (await service.PairAsync("u1", null, second, ValidCookies, ct: TestContext.Current.CancellationToken)).Outcome);
     }
 
     [Fact]
@@ -204,13 +204,13 @@ public class ConnectorCookiePairingServiceTests
 
         Assert.Equal(
             ConnectorCookiePairOutcome.UnsupportedPlatform,
-            (await service.PairAsync("another-user", null, faId, ValidCookies)).Outcome);
+            (await service.PairAsync("another-user", null, faId, ValidCookies, ct: TestContext.Current.CancellationToken)).Outcome);
         Assert.Equal(
             ConnectorCookiePairOutcome.UnsupportedPlatform,
-            (await service.PairAsync("u1", null, blueSkyId, ValidCookies)).Outcome);
+            (await service.PairAsync("u1", null, blueSkyId, ValidCookies, ct: TestContext.Current.CancellationToken)).Outcome);
         Assert.Equal(
             ConnectorCookiePairOutcome.UnsupportedPlatform,
-            (await service.PairAsync("u1", "BlueSky", null, ValidCookies)).Outcome);
+            (await service.PairAsync("u1", "BlueSky", null, ValidCookies, ct: TestContext.Current.CancellationToken)).Outcome);
     }
 
     [Fact]
@@ -218,13 +218,13 @@ public class ConnectorCookiePairingServiceTests
     {
         using var db = TestDbContext.Create();
         SeedDefinition(db, "FurAffinity");
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var service = Service(db);
 
         var result = await service.PairAsync("u1", "FurAffinity", null, new Dictionary<string, string>
         {
             ["a"] = "session-a"
-        });
+        }, ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(ConnectorCookiePairOutcome.InvalidCookies, result.Outcome);
         Assert.Empty(db.UserConnectors);
@@ -240,7 +240,7 @@ public class ConnectorCookiePairingServiceTests
         await SeedAsync(db, "BlueSky");
         var service = Service(db);
 
-        var targets = await service.ListTargetsAsync("u1");
+        var targets = await service.ListTargetsAsync("u1", TestContext.Current.CancellationToken);
 
         var target = Assert.Single(targets);
         Assert.Equal("FurAffinity", target.Platform);
@@ -258,7 +258,7 @@ public class ConnectorCookiePairingServiceTests
         await SeedAsync(db, userId: "someone-else", displayName: "Theirs");
         var service = Service(db);
 
-        var targets = await service.ListTargetsAsync("u1");
+        var targets = await service.ListTargetsAsync("u1", TestContext.Current.CancellationToken);
 
         Assert.Equal(["Alt", "Main"], targets.Select(t => t.DisplayName));
         Assert.All(targets, t => Assert.NotNull(t.ConnectorId));
@@ -274,7 +274,7 @@ public class ConnectorCookiePairingServiceTests
         var secrets = new FakeSecretStore();
         var service = Service(db, secrets);
 
-        var start = await service.StartAsync("u1", connectorId);
+        var start = await service.StartAsync("u1", connectorId, TestContext.Current.CancellationToken);
 
         Assert.NotNull(start);
         var pending = Assert.Single(db.ConnectorCookiePairings);
@@ -285,7 +285,7 @@ public class ConnectorCookiePairingServiceTests
             ["a"] = "session-a",
             ["b"] = "session-b",
             ["tracking"] = "must-not-be-stored"
-        });
+        }, ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(ConnectorCookiePairingOutcome.Completed, outcome);
         Assert.Empty(db.ConnectorCookiePairings);
@@ -295,7 +295,7 @@ public class ConnectorCookiePairingServiceTests
         Assert.DoesNotContain("tracking", stored);
         Assert.Equal(
             ConnectorCookiePairingOutcome.InvalidOrExpired,
-            await service.CompleteAsync(start.PairingToken, ValidCookies));
+            await service.CompleteAsync(start.PairingToken, ValidCookies, ct: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -304,12 +304,12 @@ public class ConnectorCookiePairingServiceTests
         using var db = TestDbContext.Create();
         var connectorId = await SeedAsync(db);
         var service = Service(db);
-        var start = await service.StartAsync("u1", connectorId);
+        var start = await service.StartAsync("u1", connectorId, TestContext.Current.CancellationToken);
 
         var outcome = await service.CompleteAsync(start!.PairingToken, new Dictionary<string, string>
         {
             ["a"] = "session-a"
-        });
+        }, ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(ConnectorCookiePairingOutcome.InvalidCookies, outcome);
         Assert.Single(db.ConnectorCookiePairings);
@@ -322,10 +322,10 @@ public class ConnectorCookiePairingServiceTests
         var connectorId = await SeedAsync(db);
         var clock = new FixedClock(DateTimeOffset.UnixEpoch);
         var service = Service(db, clock: clock);
-        var start = await service.StartAsync("u1", connectorId);
+        var start = await service.StartAsync("u1", connectorId, TestContext.Current.CancellationToken);
         clock.UtcNow = clock.UtcNow.AddMinutes(6);
 
-        var outcome = await service.CompleteAsync(start!.PairingToken, ValidCookies);
+        var outcome = await service.CompleteAsync(start!.PairingToken, ValidCookies, ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(ConnectorCookiePairingOutcome.InvalidOrExpired, outcome);
         Assert.Empty(db.ConnectorCookiePairings);
@@ -339,8 +339,8 @@ public class ConnectorCookiePairingServiceTests
         var otherId = await SeedAsync(db, "BlueSky");
         var service = Service(db);
 
-        Assert.Null(await service.StartAsync("another-user", faId));
-        Assert.Null(await service.StartAsync("u1", otherId));
+        Assert.Null(await service.StartAsync("another-user", faId, TestContext.Current.CancellationToken));
+        Assert.Null(await service.StartAsync("u1", otherId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -350,13 +350,13 @@ public class ConnectorCookiePairingServiceTests
         var connectorId = await SeedAsync(db);
         var service = Service(db);
 
-        var first = await service.StartAsync("u1", connectorId);
-        var second = await service.StartAsync("u1", connectorId);
+        var first = await service.StartAsync("u1", connectorId, TestContext.Current.CancellationToken);
+        var second = await service.StartAsync("u1", connectorId, TestContext.Current.CancellationToken);
 
         Assert.NotEqual(first!.PairingToken, second!.PairingToken);
         Assert.Single(db.ConnectorCookiePairings);
         Assert.Equal(
             ConnectorCookiePairingOutcome.InvalidOrExpired,
-            await service.CompleteAsync(first.PairingToken, ValidCookies));
+            await service.CompleteAsync(first.PairingToken, ValidCookies, ct: TestContext.Current.CancellationToken));
     }
 }

@@ -43,7 +43,7 @@ public class ConnectorTokenRefreshServiceTests
         var connector = new FakeRefreshableConnector("Instagram");
         var registry = new FakeRegistry(connector);
 
-        var refreshed = await New(db, secrets, registry).RefreshDueAsync();
+        var refreshed = await New(db, secrets, registry).RefreshDueAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(1, refreshed);
         Assert.Equal(1, connector.RefreshCount);
@@ -61,7 +61,7 @@ public class ConnectorTokenRefreshServiceTests
         var connector = new FakeRefreshableConnector("Instagram");
         var registry = new FakeRegistry(connector);
 
-        var refreshed = await New(db, secrets, registry).RefreshDueAsync();
+        var refreshed = await New(db, secrets, registry).RefreshDueAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(0, refreshed);
         Assert.Equal(0, connector.RefreshCount);
@@ -76,7 +76,7 @@ public class ConnectorTokenRefreshServiceTests
         secrets.Store[UserConnectorService.SecretName(id, "u1")] = """{"OAuthToken":"t","OAuthTokenSecret":"s"}""";
         var registry = new FakeRegistry(new FakeConnector("Tumblr"));
 
-        var refreshed = await New(db, secrets, registry).RefreshDueAsync();
+        var refreshed = await New(db, secrets, registry).RefreshDueAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(0, refreshed);
     }
@@ -92,7 +92,7 @@ public class ConnectorTokenRefreshServiceTests
         var connector = new FakeRefreshableConnector("Instagram", refresh: _ => null);
         var registry = new FakeRegistry(connector);
 
-        var refreshed = await New(db, secrets, registry).RefreshDueAsync();
+        var refreshed = await New(db, secrets, registry).RefreshDueAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(0, refreshed);
         Assert.Equal(originalSecret, secrets.Store[UserConnectorService.SecretName(id, "u1")]);
@@ -113,7 +113,7 @@ public class ConnectorTokenRefreshServiceTests
             ctx.UserId == "u1" ? throw new InvalidOperationException("boom") : """{"AccessToken":"new","ExpiresAt":"2999-01-01T00:00:00Z"}""");
         var registry = new FakeRegistry(connector);
 
-        var refreshed = await New(db, secrets, registry).RefreshDueAsync();
+        var refreshed = await New(db, secrets, registry).RefreshDueAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(1, refreshed);
     }
@@ -128,8 +128,7 @@ public class ConnectorTokenRefreshServiceTests
         var secrets = new FakeSecretStore();
         var connector = new FakeRefreshableConnector("DeviantArt");
 
-        var secret = await New(db, secrets, new FakeRegistry(connector)).RefreshIfExpiredAsync(
-            connector, Context(id, """{"AccessToken":"old","ExpiresAt":"2026-07-23T00:03:00Z"}""")); // inside the 5 min margin
+        var secret = await New(db, secrets, new FakeRegistry(connector)).RefreshIfExpiredAsync(connector, Context(id, """{"AccessToken":"old","ExpiresAt":"2026-07-23T00:03:00Z"}"""), TestContext.Current.CancellationToken); // inside the 5 min margin
 
         Assert.Contains("\"AccessToken\":\"new\"", secret);
         Assert.Equal(secret, secrets.Store[UserConnectorService.SecretName(id, "u1")]);
@@ -143,7 +142,7 @@ public class ConnectorTokenRefreshServiceTests
         var original = """{"AccessToken":"old","ExpiresAt":"2026-07-23T01:00:00Z"}""";
 
         var secret = await New(db, new FakeSecretStore(), new FakeRegistry(connector))
-            .RefreshIfExpiredAsync(connector, Context(Guid.NewGuid(), original));
+            .RefreshIfExpiredAsync(connector, Context(Guid.NewGuid(), original), TestContext.Current.CancellationToken);
 
         Assert.Equal(original, secret);
         Assert.Equal(0, connector.RefreshCount);
@@ -159,8 +158,8 @@ public class ConnectorTokenRefreshServiceTests
         var throwing = new FakeRefreshableConnector("DeviantArt", refresh: _ => throw new InvalidOperationException("boom"));
         var service = New(db, secrets, new FakeRegistry());
 
-        Assert.Equal(original, await service.RefreshIfExpiredAsync(declined, Context(Guid.NewGuid(), original)));
-        Assert.Equal(original, await service.RefreshIfExpiredAsync(throwing, Context(Guid.NewGuid(), original)));
+        Assert.Equal(original, await service.RefreshIfExpiredAsync(declined, Context(Guid.NewGuid(), original), TestContext.Current.CancellationToken));
+        Assert.Equal(original, await service.RefreshIfExpiredAsync(throwing, Context(Guid.NewGuid(), original), TestContext.Current.CancellationToken));
         Assert.Empty(secrets.Store);
     }
 
@@ -172,8 +171,8 @@ public class ConnectorTokenRefreshServiceTests
         var service = New(db, new FakeSecretStore(), new FakeRegistry());
         var expired = """{"AccessToken":"old","ExpiresAt":"2000-01-01T00:00:00Z"}""";
 
-        await service.RefreshIfExpiredAsync(refreshable, Context(Guid.NewGuid(), """{"AccessToken":"old"}"""));
-        Assert.Equal(expired, await service.RefreshIfExpiredAsync(new FakeConnector("Tumblr"), Context(Guid.NewGuid(), expired)));
+        await service.RefreshIfExpiredAsync(refreshable, Context(Guid.NewGuid(), """{"AccessToken":"old"}"""), TestContext.Current.CancellationToken);
+        Assert.Equal(expired, await service.RefreshIfExpiredAsync(new FakeConnector("Tumblr"), Context(Guid.NewGuid(), expired), TestContext.Current.CancellationToken));
         Assert.Equal(0, refreshable.RefreshCount);
     }
 }

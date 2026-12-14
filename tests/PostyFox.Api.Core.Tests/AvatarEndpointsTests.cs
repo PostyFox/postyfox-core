@@ -26,28 +26,27 @@ public class AvatarEndpointsTests(CustomWebApplicationFactory factory) : IClassF
     {
         using var client = ClientWithEmail(FakeAvatarProvider.EmailWithAvatar);
 
-        var initial = await client.GetFromJsonAsync<UserSettingsDto>("/api/profile/settings");
+        var initial = await client.GetFromJsonAsync<UserSettingsDto>("/api/profile/settings", cancellationToken: TestContext.Current.CancellationToken);
         Assert.False(initial!.UseGravatar);
 
-        var disabled = await client.GetAsync("/api/profile/avatar");
+        var disabled = await client.GetAsync("/api/profile/avatar", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, disabled.StatusCode);
         Assert.Empty(Avatars.Requests);
 
-        var put = await client.PutAsJsonAsync("/api/profile/settings",
-            new { includeAdvertisingLine = false, useGravatar = true });
-        Assert.True((await put.Content.ReadFromJsonAsync<UserSettingsDto>())!.UseGravatar);
+        var put = await client.PutAsJsonAsync("/api/profile/settings", new { includeAdvertisingLine = false, useGravatar = true }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True((await put.Content.ReadFromJsonAsync<UserSettingsDto>(cancellationToken: TestContext.Current.CancellationToken))!.UseGravatar);
 
-        var enabled = await client.GetAsync("/api/profile/avatar?size=1000");
+        var enabled = await client.GetAsync("/api/profile/avatar?size=1000", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, enabled.StatusCode);
         Assert.Equal("image/png", enabled.Content.Headers.ContentType?.MediaType);
-        Assert.Equal(FakeAvatarProvider.Png, await enabled.Content.ReadAsByteArrayAsync());
+        Assert.Equal(FakeAvatarProvider.Png, await enabled.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         Assert.Contains("private", enabled.Headers.CacheControl!.ToString());
         Assert.Contains(Avatars.Requests, r => r is { Email: FakeAvatarProvider.EmailWithAvatar, Size: 512 });
 
         using var noGravatar = ClientWithEmail("nobody@example.com");
-        Assert.Equal(HttpStatusCode.NotFound, (await noGravatar.GetAsync("/api/profile/avatar")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await noGravatar.GetAsync("/api/profile/avatar", TestContext.Current.CancellationToken)).StatusCode);
 
         using var noEmail = factory.CreateClient();
-        Assert.Equal(HttpStatusCode.NotFound, (await noEmail.GetAsync("/api/profile/avatar")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await noEmail.GetAsync("/api/profile/avatar", TestContext.Current.CancellationToken)).StatusCode);
     }
 }
