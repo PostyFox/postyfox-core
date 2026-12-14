@@ -45,7 +45,7 @@ public class PostDuplicationServiceTests
         store.Blobs[$"media/{srcKey}"] = Encoding.UTF8.GetBytes("PNGDATA");
         var post = await SeedAsync(db, "u1", new MediaRef("media", srcKey, "image/png", "alt text"));
 
-        var content = await New(db, store).DuplicateAsync("u1", post.Id);
+        var content = await New(db, store).DuplicateAsync("u1", post.Id, TestContext.Current.CancellationToken);
 
         var copied = Assert.Single(content!.Media);
         Assert.NotEqual(srcKey, copied.Key);                 // new key
@@ -67,7 +67,7 @@ public class PostDuplicationServiceTests
         var post = await SeedAsync(db, "u1",
             new MediaRef("media", "u1/1/a.png", "image/png"), new MediaRef("media", "u1/2/b.png", "image/png"));
 
-        await Assert.ThrowsAsync<PostMediaPurgedException>(() => New(db, store).DuplicateAsync("u1", post.Id));
+        await Assert.ThrowsAsync<PostMediaPurgedException>(() => New(db, store).DuplicateAsync("u1", post.Id, TestContext.Current.CancellationToken));
         Assert.Single(store.Blobs);
     }
 
@@ -77,7 +77,7 @@ public class PostDuplicationServiceTests
         using var db = TestDbContext.Create();
         var post = await SeedAsync(db, "u1");
 
-        var content = await New(db, new FakeObjectStore()).DuplicateAsync("u1", post.Id);
+        var content = await New(db, new FakeObjectStore()).DuplicateAsync("u1", post.Id, TestContext.Current.CancellationToken);
 
         Assert.Equal("Title", content!.Title);
         Assert.Equal("Body", content.Description);
@@ -91,7 +91,7 @@ public class PostDuplicationServiceTests
         using var db = TestDbContext.Create();
         var post = await SeedAsync(db, "u1");
 
-        Assert.Null(await New(db, new FakeObjectStore()).DuplicateAsync("someone-else", post.Id));
+        Assert.Null(await New(db, new FakeObjectStore()).DuplicateAsync("someone-else", post.Id, TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -122,10 +122,10 @@ public class PostDuplicationServiceTests
                 }
             }
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var postId = db.Posts.Single().Id;
 
-        var content = await New(db, new FakeObjectStore()).DuplicateAsync("u1", postId);
+        var content = await New(db, new FakeObjectStore()).DuplicateAsync("u1", postId, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, content!.ConnectorIds.Count);
         var options = Assert.Single(content.TargetOptions); // the target with no choices is omitted

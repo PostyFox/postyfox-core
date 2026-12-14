@@ -29,7 +29,7 @@ public class PairedUserAgentServiceTests
     {
         using var db = Db();
 
-        var list = await Service(db).ListAsync();
+        var list = await Service(db).ListAsync(TestContext.Current.CancellationToken);
 
         var only = Assert.Single(list);
         Assert.Equal("FurAffinity", only.Platform);
@@ -41,7 +41,7 @@ public class PairedUserAgentServiceTests
     {
         using var db = Db();
 
-        var result = await Service(db).SetAsync("FurAffinity", false);
+        var result = await Service(db).SetAsync("FurAffinity", false, TestContext.Current.CancellationToken);
 
         Assert.False(result!.UsePairedUserAgent);
         Assert.False(db.ServiceDefinitions.Single(s => s.Id == "FurAffinity").UsePairedUserAgent);
@@ -53,8 +53,8 @@ public class PairedUserAgentServiceTests
         using var db = Db();
         var service = Service(db);
 
-        Assert.Null(await service.SetAsync("BlueSky", false));
-        Assert.Null(await service.SetAsync("Nope", false));
+        Assert.Null(await service.SetAsync("BlueSky", false, TestContext.Current.CancellationToken));
+        Assert.Null(await service.SetAsync("Nope", false, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public class PairedUserAgentServiceTests
     {
         using var db = Db();
 
-        Assert.Equal(Secret, await PairedUserAgentService.ApplyAsync(db, "FurAffinity", Secret));
+        Assert.Equal(Secret, await PairedUserAgentService.ApplyAsync(db, "FurAffinity", Secret, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public class PairedUserAgentServiceTests
     {
         using var db = Db(usePaired: false);
 
-        var result = await PairedUserAgentService.ApplyAsync(db, "FurAffinity", Secret);
+        var result = await PairedUserAgentService.ApplyAsync(db, "FurAffinity", Secret, TestContext.Current.CancellationToken);
 
         Assert.DoesNotContain("UserAgent", result);
         Assert.Contains("CookieHeader", result);
@@ -81,7 +81,7 @@ public class PairedUserAgentServiceTests
     {
         using var db = Db(usePaired: false);
 
-        Assert.Null(await PairedUserAgentService.ApplyAsync(db, "FurAffinity", null));
-        Assert.Equal("UserAgent[", await PairedUserAgentService.ApplyAsync(db, "FurAffinity", "UserAgent["));
+        Assert.Null(await PairedUserAgentService.ApplyAsync(db, "FurAffinity", null, TestContext.Current.CancellationToken));
+        Assert.Equal("UserAgent[", await PairedUserAgentService.ApplyAsync(db, "FurAffinity", "UserAgent[", TestContext.Current.CancellationToken));
     }
 }

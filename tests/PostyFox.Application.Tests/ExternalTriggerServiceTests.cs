@@ -51,20 +51,20 @@ public class ExternalTriggerServiceTests
     public async Task Register_requires_valid_connector()
     {
         var h = Build(DateTimeOffset.UnixEpoch);
-        Assert.Null(await h.Svc.RegisterAsync("u1", new TriggerRegistrationRequest("generic", "acme", null, Guid.NewGuid(), 24)));
+        Assert.Null(await h.Svc.RegisterAsync("u1", new TriggerRegistrationRequest("generic", "acme", null, Guid.NewGuid(), 24), TestContext.Current.CancellationToken));
 
         var cid = await SeedConnectorAsync(h.Db, "u1");
-        Assert.NotNull(await h.Svc.RegisterAsync("u1", new TriggerRegistrationRequest("generic", "acme", null, cid, 24)));
+        Assert.NotNull(await h.Svc.RegisterAsync("u1", new TriggerRegistrationRequest("generic", "acme", null, cid, 24), TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task Unknown_source_and_bad_signature_are_rejected()
     {
         var h = Build(DateTimeOffset.UnixEpoch);
-        Assert.Equal(WebhookOutcome.UnknownSource, (await h.Svc.HandleWebhookAsync("nope", new Dictionary<string, string>(), "{}")).Outcome);
+        Assert.Equal(WebhookOutcome.UnknownSource, (await h.Svc.HandleWebhookAsync("nope", new Dictionary<string, string>(), "{}", TestContext.Current.CancellationToken)).Outcome);
 
         var badHeaders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["X-Signature"] = "bad", ["X-Message-Id"] = "m" };
-        Assert.Equal(WebhookOutcome.Unauthorized, (await h.Svc.HandleWebhookAsync("generic", badHeaders, "{\"account\":\"acme\"}")).Outcome);
+        Assert.Equal(WebhookOutcome.Unauthorized, (await h.Svc.HandleWebhookAsync("generic", badHeaders, "{\"account\":\"acme\"}", TestContext.Current.CancellationToken)).Outcome);
     }
 
     [Fact]
@@ -72,10 +72,10 @@ public class ExternalTriggerServiceTests
     {
         var h = Build(DateTimeOffset.UnixEpoch);
         var cid = await SeedConnectorAsync(h.Db, "u1");
-        await h.Svc.RegisterAsync("u1", new TriggerRegistrationRequest("generic", "acme", null, cid, 24));
+        await h.Svc.RegisterAsync("u1", new TriggerRegistrationRequest("generic", "acme", null, cid, 24), TestContext.Current.CancellationToken);
 
         var body = "{\"account\":\"acme\",\"variables\":{}}";
-        var result = await h.Svc.HandleWebhookAsync("generic", Signed(body, "m1"), body);
+        var result = await h.Svc.HandleWebhookAsync("generic", Signed(body, "m1"), body, TestContext.Current.CancellationToken);
 
         Assert.Equal(WebhookOutcome.Processed, result.Outcome);
         Assert.Equal(1, result.FiredCount);
@@ -89,11 +89,11 @@ public class ExternalTriggerServiceTests
     {
         var h = Build(DateTimeOffset.UnixEpoch);
         var cid = await SeedConnectorAsync(h.Db, "u1");
-        await h.Svc.RegisterAsync("u1", new TriggerRegistrationRequest("generic", "acme", null, cid, 0));
+        await h.Svc.RegisterAsync("u1", new TriggerRegistrationRequest("generic", "acme", null, cid, 0), TestContext.Current.CancellationToken);
         var body = "{\"account\":\"acme\"}";
 
-        var first = await h.Svc.HandleWebhookAsync("generic", Signed(body, "dup"), body);
-        var second = await h.Svc.HandleWebhookAsync("generic", Signed(body, "dup"), body);
+        var first = await h.Svc.HandleWebhookAsync("generic", Signed(body, "dup"), body, TestContext.Current.CancellationToken);
+        var second = await h.Svc.HandleWebhookAsync("generic", Signed(body, "dup"), body, TestContext.Current.CancellationToken);
 
         Assert.Equal(WebhookOutcome.Processed, first.Outcome);
         Assert.Equal(WebhookOutcome.AlreadyProcessed, second.Outcome);
@@ -106,12 +106,12 @@ public class ExternalTriggerServiceTests
         var now = DateTimeOffset.UnixEpoch;
         var h = Build(now);
         var cid = await SeedConnectorAsync(h.Db, "u1");
-        await h.Svc.RegisterAsync("u1", new TriggerRegistrationRequest("generic", "acme", null, cid, 24));
+        await h.Svc.RegisterAsync("u1", new TriggerRegistrationRequest("generic", "acme", null, cid, 24), TestContext.Current.CancellationToken);
 
         var body = "{\"account\":\"acme\"}";
-        await h.Svc.HandleWebhookAsync("generic", Signed(body, "m1"), body);
+        await h.Svc.HandleWebhookAsync("generic", Signed(body, "m1"), body, TestContext.Current.CancellationToken);
         h.Clock.UtcNow = now.AddHours(1); // within the 24h window
-        var second = await h.Svc.HandleWebhookAsync("generic", Signed(body, "m2"), body);
+        var second = await h.Svc.HandleWebhookAsync("generic", Signed(body, "m2"), body, TestContext.Current.CancellationToken);
 
         Assert.Equal(0, second.FiredCount);
         Assert.Single(h.Db.Posts);
@@ -122,7 +122,7 @@ public class ExternalTriggerServiceTests
     {
         var h = Build(DateTimeOffset.UnixEpoch);
         var body = "{\"challenge\":\"echo-me\"}";
-        var result = await h.Svc.HandleWebhookAsync("generic", Signed(body, "m1"), body);
+        var result = await h.Svc.HandleWebhookAsync("generic", Signed(body, "m1"), body, TestContext.Current.CancellationToken);
         Assert.Equal(WebhookOutcome.Challenge, result.Outcome);
         Assert.Equal("echo-me", result.Challenge);
     }
@@ -131,7 +131,7 @@ public class ExternalTriggerServiceTests
     public async Task Unsigned_challenge_is_rejected()
     {
         var h = Build(DateTimeOffset.UnixEpoch);
-        var result = await h.Svc.HandleWebhookAsync("generic", new Dictionary<string, string>(), "{\"challenge\":\"echo-me\"}");
+        var result = await h.Svc.HandleWebhookAsync("generic", new Dictionary<string, string>(), "{\"challenge\":\"echo-me\"}", TestContext.Current.CancellationToken);
         Assert.Equal(WebhookOutcome.Unauthorized, result.Outcome);
     }
 }

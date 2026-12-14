@@ -41,8 +41,8 @@ public class GravatarAvatarProviderTests
         var handler = new ImageHandler(HttpStatusCode.OK);
         var provider = Provider(handler);
 
-        var image = await provider.GetAsync("MyEmailAddress@example.com", 64);
-        await provider.GetAsync("myemailaddress@example.com", 64);
+        var image = await provider.GetAsync("MyEmailAddress@example.com", 64, TestContext.Current.CancellationToken);
+        await provider.GetAsync("myemailaddress@example.com", 64, TestContext.Current.CancellationToken);
 
         Assert.NotNull(image);
         Assert.Equal("image/png", image!.ContentType);
@@ -59,8 +59,8 @@ public class GravatarAvatarProviderTests
         var handler = new ImageHandler(HttpStatusCode.NotFound);
         var provider = Provider(handler);
 
-        Assert.Null(await provider.GetAsync("nobody@example.com", 80));
-        Assert.Null(await provider.GetAsync("nobody@example.com", 80));
+        Assert.Null(await provider.GetAsync("nobody@example.com", 80, TestContext.Current.CancellationToken));
+        Assert.Null(await provider.GetAsync("nobody@example.com", 80, TestContext.Current.CancellationToken));
         Assert.Single(handler.Requests);
     }
 
@@ -68,6 +68,6 @@ public class GravatarAvatarProviderTests
     public async Task Non_image_response_is_rejected()
     {
         var provider = Provider(new ImageHandler(HttpStatusCode.OK, "text/html"));
-        Assert.Null(await provider.GetAsync("someone@example.com", 80));
+        Assert.Null(await provider.GetAsync("someone@example.com", 80, TestContext.Current.CancellationToken));
     }
 }

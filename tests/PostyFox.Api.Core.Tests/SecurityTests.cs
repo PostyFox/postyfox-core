@@ -10,7 +10,7 @@ public class SecurityTests
     public async Task Security_headers_are_present()
     {
         using var factory = new CustomWebApplicationFactory();
-        var resp = await factory.CreateClient().GetAsync("/healthz");
+        var resp = await factory.CreateClient().GetAsync("/healthz", TestContext.Current.CancellationToken);
         Assert.Equal("nosniff", resp.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal("DENY", resp.Headers.GetValues("X-Frame-Options").Single());
     }
@@ -23,7 +23,7 @@ public class SecurityTests
 
         var codes = new List<HttpStatusCode>();
         for (var i = 0; i < 5; i++)
-            codes.Add((await client.GetAsync("/healthz")).StatusCode);
+            codes.Add((await client.GetAsync("/healthz", TestContext.Current.CancellationToken)).StatusCode);
 
         Assert.Equal(3, codes.Count(c => c == HttpStatusCode.OK));
         Assert.Contains(HttpStatusCode.TooManyRequests, codes);

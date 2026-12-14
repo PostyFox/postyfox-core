@@ -18,13 +18,13 @@ public class TextTemplateServiceTests
         var connectorId = Guid.NewGuid();
 
         var created = await svc.UpsertAsync("u1", new TextTemplateUpsertRequest(
-            null, "mention", "friend", new Dictionary<Guid, string> { [connectorId] = "@alice" }));
+            null, "mention", "friend", new Dictionary<Guid, string> { [connectorId] = "@alice" }), TestContext.Current.CancellationToken);
         Assert.NotEqual(Guid.Empty, created.Id);
         Assert.Equal("friend", created.DefaultValue);
         Assert.Equal("@alice", created.ConnectorValues[connectorId]);
 
         var updated = await svc.UpsertAsync("u1", new TextTemplateUpsertRequest(
-            created.Id, "mention", "pal", new Dictionary<Guid, string>()));
+            created.Id, "mention", "pal", new Dictionary<Guid, string>()), TestContext.Current.CancellationToken);
         Assert.Equal(created.Id, updated.Id);
         Assert.Equal("pal", updated.DefaultValue);
         Assert.Empty(updated.ConnectorValues);
@@ -37,7 +37,7 @@ public class TextTemplateServiceTests
         using var db = TestDbContext.Create();
         var svc = NewService(db);
         await Assert.ThrowsAsync<ConnectorValidationException>(() =>
-            svc.UpsertAsync("u1", new TextTemplateUpsertRequest(null, "  ", "", new Dictionary<Guid, string>())));
+            svc.UpsertAsync("u1", new TextTemplateUpsertRequest(null, "  ", "", new Dictionary<Guid, string>()), TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -49,7 +49,7 @@ public class TextTemplateServiceTests
         using var db = TestDbContext.Create();
         var svc = NewService(db);
         await Assert.ThrowsAsync<ConnectorValidationException>(() =>
-            svc.UpsertAsync("u1", new TextTemplateUpsertRequest(null, name, "", new Dictionary<Guid, string>())));
+            svc.UpsertAsync("u1", new TextTemplateUpsertRequest(null, name, "", new Dictionary<Guid, string>()), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -57,10 +57,10 @@ public class TextTemplateServiceTests
     {
         using var db = TestDbContext.Create();
         var svc = NewService(db);
-        await svc.UpsertAsync("u1", new TextTemplateUpsertRequest(null, "Mention", "", new Dictionary<Guid, string>()));
+        await svc.UpsertAsync("u1", new TextTemplateUpsertRequest(null, "Mention", "", new Dictionary<Guid, string>()), TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<ConnectorValidationException>(() =>
-            svc.UpsertAsync("u1", new TextTemplateUpsertRequest(null, "mention", "", new Dictionary<Guid, string>())));
+            svc.UpsertAsync("u1", new TextTemplateUpsertRequest(null, "mention", "", new Dictionary<Guid, string>()), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -68,8 +68,8 @@ public class TextTemplateServiceTests
     {
         using var db = TestDbContext.Create();
         var svc = NewService(db);
-        await svc.UpsertAsync("u1", new TextTemplateUpsertRequest(null, "mention", "a", new Dictionary<Guid, string>()));
-        var other = await svc.UpsertAsync("u2", new TextTemplateUpsertRequest(null, "mention", "b", new Dictionary<Guid, string>()));
+        await svc.UpsertAsync("u1", new TextTemplateUpsertRequest(null, "mention", "a", new Dictionary<Guid, string>()), TestContext.Current.CancellationToken);
+        var other = await svc.UpsertAsync("u2", new TextTemplateUpsertRequest(null, "mention", "b", new Dictionary<Guid, string>()), TestContext.Current.CancellationToken);
         Assert.Equal("b", other.DefaultValue);
     }
 
@@ -78,9 +78,9 @@ public class TextTemplateServiceTests
     {
         using var db = TestDbContext.Create();
         var svc = NewService(db);
-        var created = await svc.UpsertAsync("u1", new TextTemplateUpsertRequest(null, "mention", "a", new Dictionary<Guid, string>()));
+        var created = await svc.UpsertAsync("u1", new TextTemplateUpsertRequest(null, "mention", "a", new Dictionary<Guid, string>()), TestContext.Current.CancellationToken);
 
-        var updated = await svc.UpsertAsync("u1", new TextTemplateUpsertRequest(created.Id, "mention", "b", new Dictionary<Guid, string>()));
+        var updated = await svc.UpsertAsync("u1", new TextTemplateUpsertRequest(created.Id, "mention", "b", new Dictionary<Guid, string>()), TestContext.Current.CancellationToken);
         Assert.Equal("b", updated.DefaultValue);
     }
 
@@ -89,11 +89,11 @@ public class TextTemplateServiceTests
     {
         using var db = TestDbContext.Create();
         var svc = NewService(db);
-        var created = await svc.UpsertAsync("owner", new TextTemplateUpsertRequest(null, "mention", "", new Dictionary<Guid, string>()));
+        var created = await svc.UpsertAsync("owner", new TextTemplateUpsertRequest(null, "mention", "", new Dictionary<Guid, string>()), TestContext.Current.CancellationToken);
 
-        Assert.Null(await svc.GetAsync("intruder", created.Id));
-        Assert.False(await svc.DeleteAsync("intruder", created.Id));
-        Assert.True(await svc.DeleteAsync("owner", created.Id));
+        Assert.Null(await svc.GetAsync("intruder", created.Id, TestContext.Current.CancellationToken));
+        Assert.False(await svc.DeleteAsync("intruder", created.Id, TestContext.Current.CancellationToken));
+        Assert.True(await svc.DeleteAsync("owner", created.Id, TestContext.Current.CancellationToken));
         Assert.Empty(db.TextTemplates);
     }
 
@@ -102,11 +102,11 @@ public class TextTemplateServiceTests
     {
         using var db = TestDbContext.Create();
         var svc = NewService(db);
-        await svc.UpsertAsync("u1", new TextTemplateUpsertRequest(null, "zebra", "", new Dictionary<Guid, string>()));
-        await svc.UpsertAsync("u1", new TextTemplateUpsertRequest(null, "alpha", "", new Dictionary<Guid, string>()));
-        await svc.UpsertAsync("u2", new TextTemplateUpsertRequest(null, "other", "", new Dictionary<Guid, string>()));
+        await svc.UpsertAsync("u1", new TextTemplateUpsertRequest(null, "zebra", "", new Dictionary<Guid, string>()), TestContext.Current.CancellationToken);
+        await svc.UpsertAsync("u1", new TextTemplateUpsertRequest(null, "alpha", "", new Dictionary<Guid, string>()), TestContext.Current.CancellationToken);
+        await svc.UpsertAsync("u2", new TextTemplateUpsertRequest(null, "other", "", new Dictionary<Guid, string>()), TestContext.Current.CancellationToken);
 
-        var list = await svc.ListAsync("u1");
+        var list = await svc.ListAsync("u1", TestContext.Current.CancellationToken);
         Assert.Equal(["alpha", "zebra"], list.Select(t => t.Name));
     }
 }

@@ -53,7 +53,7 @@ public class ImageSharpImageProcessorTests
         var source = new MediaContent("big.jpg", "image/jpeg", MakeImage(4000, 3000, "jpg", noisy: true));
         var spec = ImageOnly(2000, 2000, null, "image/jpeg");
 
-        var result = await Processor.NormalizeAsync(source, spec);
+        var result = await Processor.NormalizeAsync(source, spec, TestContext.Current.CancellationToken);
 
         var (w, h) = Dimensions(result.Data);
         Assert.True(w <= 2000 && h <= 2000, $"got {w}x{h}");
@@ -68,7 +68,7 @@ public class ImageSharpImageProcessorTests
         var source = new MediaContent("small.png", "image/png", MakeImage(100, 80, "png"));
         var spec = ImageOnly(2000, 2000, null, "image/png");
 
-        var result = await Processor.NormalizeAsync(source, spec);
+        var result = await Processor.NormalizeAsync(source, spec, TestContext.Current.CancellationToken);
 
         var (w, h) = Dimensions(result.Data);
         Assert.Equal(100, w);
@@ -81,7 +81,7 @@ public class ImageSharpImageProcessorTests
         var source = new MediaContent("big.jpg", "image/jpeg", MakeImage(2000, 2000, "jpg", noisy: true));
         var spec = ImageOnly(2000, 2000, 150_000, "image/jpeg");
 
-        var result = await Processor.NormalizeAsync(source, spec);
+        var result = await Processor.NormalizeAsync(source, spec, TestContext.Current.CancellationToken);
 
         Assert.True(result.Data.LongLength <= 150_000, $"got {result.Data.LongLength} bytes");
     }
@@ -92,7 +92,7 @@ public class ImageSharpImageProcessorTests
         var source = new MediaContent("pic.png", "image/png", MakeImage(200, 200, "png"));
         var spec = ImageOnly(2000, 2000, null, "image/jpeg");
 
-        var result = await Processor.NormalizeAsync(source, spec);
+        var result = await Processor.NormalizeAsync(source, spec, TestContext.Current.CancellationToken);
 
         Assert.Equal("image/jpeg", result.ContentType);
         Assert.EndsWith(".jpg", result.FileName);
@@ -105,7 +105,7 @@ public class ImageSharpImageProcessorTests
         var source = new MediaContent("doc.pdf", "application/pdf", bytes);
         var spec = ImageOnly(100, 100, 10, "image/jpeg");
 
-        var result = await Processor.NormalizeAsync(source, spec);
+        var result = await Processor.NormalizeAsync(source, spec, TestContext.Current.CancellationToken);
 
         Assert.Same(source, result);
     }
@@ -116,6 +116,6 @@ public class ImageSharpImageProcessorTests
         var source = new MediaContent("big.jpg", "image/jpeg", MakeImage(2000, 2000, "jpg", noisy: true));
         var spec = ImageOnly(2000, 2000, 1, "image/jpeg"); // impossible budget
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Processor.NormalizeAsync(source, spec));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Processor.NormalizeAsync(source, spec, TestContext.Current.CancellationToken));
     }
 }

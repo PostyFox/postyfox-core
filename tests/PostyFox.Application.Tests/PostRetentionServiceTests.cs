@@ -58,9 +58,9 @@ public class PostRetentionServiceTests
         var late = await Queued(Now.AddDays(-29));
         await Queued(Now.AddDays(-31)); // stuck
         await Queued(null);             // stuck
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(2, await New(db, store).PurgeAsync());
+        Assert.Equal(2, await New(db, store).PurgeAsync(TestContext.Current.CancellationToken));
         Assert.Equal(new[] { upcoming.Id, late.Id }.Order(), db.Posts.Select(p => p.Id).ToList().Order());
     }
 
@@ -80,9 +80,9 @@ public class PostRetentionServiceTests
         var scheduledLater = await Parent(200, postAt: Now.AddDays(-20));
         await Parent(181);
         await Parent(31, FollowUpStatus.Done);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(2, await New(db, store).PurgeAsync());
+        Assert.Equal(2, await New(db, store).PurgeAsync(TestContext.Current.CancellationToken));
         Assert.Equal(new[] { recent.Id, scheduledLater.Id }.Order(), db.Posts.Select(p => p.Id).ToList().Order());
     }
 
@@ -94,7 +94,7 @@ public class PostRetentionServiceTests
         var old = await SeedPostAsync(db, store, Now.AddDays(-31));
         var fresh = await SeedPostAsync(db, store, Now.AddDays(-2));
 
-        var deleted = await New(db, store).PurgeAsync();
+        var deleted = await New(db, store).PurgeAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(1, deleted);
         var remaining = Assert.Single(db.Posts);
@@ -110,7 +110,7 @@ public class PostRetentionServiceTests
         var store = new FakeObjectStore();
         var old = await SeedPostAsync(db, store, Now.AddDays(-40));
 
-        await New(db, store).PurgeAsync();
+        await New(db, store).PurgeAsync(TestContext.Current.CancellationToken);
 
         Assert.False(store.Text.ContainsKey($"post/{old.Id}/title"));
         Assert.False(store.Text.ContainsKey($"post/{old.Id}/description"));
@@ -125,7 +125,7 @@ public class PostRetentionServiceTests
         var store = new FakeObjectStore();
         for (var i = 0; i < 5; i++) await SeedPostAsync(db, store, Now.AddDays(-50 - i));
 
-        var deleted = await New(db, store, batch: 2).PurgeAsync();
+        var deleted = await New(db, store, batch: 2).PurgeAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(2, deleted);
         Assert.Equal(3, db.Posts.Count());
@@ -138,7 +138,7 @@ public class PostRetentionServiceTests
         var store = new FakeObjectStore();
         await SeedPostAsync(db, store, Now.AddDays(-1));
 
-        var deleted = await New(db, store).PurgeAsync();
+        var deleted = await New(db, store).PurgeAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(0, deleted);
         Assert.Single(db.Posts);

@@ -14,8 +14,8 @@ public class TermsOfServiceServiceTests
         using var db = TestDbContext.Create();
         var svc = Create(db);
 
-        Assert.Null(await svc.GetCurrentVersionAsync());
-        var status = await svc.GetStatusAsync("user-1", "user-1");
+        Assert.Null(await svc.GetCurrentVersionAsync(TestContext.Current.CancellationToken));
+        var status = await svc.GetStatusAsync("user-1", "user-1", TestContext.Current.CancellationToken);
         Assert.Null(status.Current);
         Assert.True(status.Accepted);
         Assert.True(status.OwnerAccepted);
@@ -27,15 +27,15 @@ public class TermsOfServiceServiceTests
         using var db = TestDbContext.Create();
         var svc = Create(db);
 
-        var terms = await svc.PublishAsync("admin", "# Terms");
+        var terms = await svc.PublishAsync("admin", "# Terms", TestContext.Current.CancellationToken);
         Assert.NotNull(terms);
-        Assert.Equal(terms.Version, await svc.GetCurrentVersionAsync());
-        Assert.False((await svc.GetStatusAsync("user-1", "user-1")).Accepted);
+        Assert.Equal(terms.Version, await svc.GetCurrentVersionAsync(TestContext.Current.CancellationToken));
+        Assert.False((await svc.GetStatusAsync("user-1", "user-1", TestContext.Current.CancellationToken)).Accepted);
 
-        Assert.True(await svc.AcceptAsync("user-1", terms.Version));
-        Assert.True(await svc.AcceptAsync("user-1", terms.Version));
+        Assert.True(await svc.AcceptAsync("user-1", terms.Version, TestContext.Current.CancellationToken));
+        Assert.True(await svc.AcceptAsync("user-1", terms.Version, TestContext.Current.CancellationToken));
 
-        var status = await svc.GetStatusAsync("user-1", "user-1");
+        var status = await svc.GetStatusAsync("user-1", "user-1", TestContext.Current.CancellationToken);
         Assert.True(status.Accepted);
         Assert.Equal("# Terms", status.Current!.Content);
         var acceptance = Assert.Single(db.TermsAcceptances);
@@ -47,14 +47,14 @@ public class TermsOfServiceServiceTests
     {
         using var db = TestDbContext.Create();
         var svc = Create(db);
-        var v1 = await svc.PublishAsync("admin", "v1");
-        await svc.AcceptAsync("user-1", v1!.Version);
+        var v1 = await svc.PublishAsync("admin", "v1", TestContext.Current.CancellationToken);
+        await svc.AcceptAsync("user-1", v1!.Version, TestContext.Current.CancellationToken);
 
-        var v2 = await svc.PublishAsync("admin", "v2");
+        var v2 = await svc.PublishAsync("admin", "v2", TestContext.Current.CancellationToken);
 
-        Assert.False(await svc.HasAcceptedAsync("user-1", v2!.Version));
-        Assert.False(await svc.AcceptAsync("user-1", v1.Version));
-        Assert.True(await svc.AcceptAsync("user-1", v2.Version));
+        Assert.False(await svc.HasAcceptedAsync("user-1", v2!.Version, TestContext.Current.CancellationToken));
+        Assert.False(await svc.AcceptAsync("user-1", v1.Version, TestContext.Current.CancellationToken));
+        Assert.True(await svc.AcceptAsync("user-1", v2.Version, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -62,13 +62,13 @@ public class TermsOfServiceServiceTests
     {
         using var db = TestDbContext.Create();
         var svc = Create(db);
-        await svc.PublishAsync("admin", "v1");
-        Assert.Equal("v1", (await svc.GetCurrentAsync())!.Content);
+        await svc.PublishAsync("admin", "v1", TestContext.Current.CancellationToken);
+        Assert.Equal("v1", (await svc.GetCurrentAsync(TestContext.Current.CancellationToken))!.Content);
 
-        Assert.Null(await svc.PublishAsync("admin", "  "));
-        Assert.Null(await svc.GetCurrentVersionAsync());
-        Assert.Null(await svc.GetCurrentAsync());
-        Assert.Null((await svc.GetStatusAsync("user-1", "user-1")).Current);
+        Assert.Null(await svc.PublishAsync("admin", "  ", TestContext.Current.CancellationToken));
+        Assert.Null(await svc.GetCurrentVersionAsync(TestContext.Current.CancellationToken));
+        Assert.Null(await svc.GetCurrentAsync(TestContext.Current.CancellationToken));
+        Assert.Null((await svc.GetStatusAsync("user-1", "user-1", TestContext.Current.CancellationToken)).Current);
     }
 
     [Fact]
@@ -76,10 +76,10 @@ public class TermsOfServiceServiceTests
     {
         using var db = TestDbContext.Create();
         var svc = Create(db);
-        var terms = await svc.PublishAsync("admin", "v1");
-        await svc.AcceptAsync("member", terms!.Version);
+        var terms = await svc.PublishAsync("admin", "v1", TestContext.Current.CancellationToken);
+        await svc.AcceptAsync("member", terms!.Version, TestContext.Current.CancellationToken);
 
-        var status = await svc.GetStatusAsync("member", "owner");
+        var status = await svc.GetStatusAsync("member", "owner", TestContext.Current.CancellationToken);
 
         Assert.True(status.Accepted);
         Assert.False(status.OwnerAccepted);

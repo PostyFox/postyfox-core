@@ -520,5 +520,5 @@ docker build -t connectors-node .
 docker run -p 8090:8090 -e INTERNAL_TOKEN=changeme connectors-node
 ```
 
-Multi-stage build: `node:24` compiles TypeScript, `node:24-slim` runs the
+Multi-stage build: `node:26` compiles TypeScript, `node:26-slim` runs the
 compiled `dist/`. Exposes port `8090`.

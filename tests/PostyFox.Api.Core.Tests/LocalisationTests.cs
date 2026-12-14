@@ -24,10 +24,10 @@ public class LocalisationTests
         };
         if (acceptLanguage is not null) request.Headers.AcceptLanguage.ParseAdd(acceptLanguage);
 
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("Text template name is required.", body.GetProperty("error").GetString());
     }
 }

@@ -241,7 +241,7 @@ vault:
 # ---------------------------------------------------------------------------------------------
 otelCollector:
   enabled: true
-  image: "otel/opentelemetry-collector-contrib:0.166.0"
+  image: "otel/opentelemetry-collector-contrib:0.167.0"
   centralHost: ""                  # empty = pipelines still run but exporters will fail to connect;
                                     # set to your central OTLP/gRPC endpoint (host:port form)
   deployEnv: "production"
@@ -257,7 +257,7 @@ otelCollector:
 # Service doesn't exist/isn't ready yet. Ships a fluent-bit sidecar shipping its logs via OTLP.
 # ---------------------------------------------------------------------------------------------
 gateway:
-  image: "nginx:1.31.10-alpine"
+  image: "nginx:1.31.11-alpine"
   fluentBitImage: "fluent/fluent-bit:5.2.1"
   maintenanceMode: false           # set true (or --set during an upgrade) to force a 503 + maintenance page
   # In-cluster Service name (in THIS namespace) of an optionally, separately-deployed frontend/SPA.

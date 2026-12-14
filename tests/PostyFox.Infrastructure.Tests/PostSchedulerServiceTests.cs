@@ -39,14 +39,14 @@ public class PostSchedulerServiceTests
         var bus = new FakeBus();
         var svc = New(db, bus, new FixedClock(now));
 
-        var claimed = await svc.EnqueueDueAsync();
+        var claimed = await svc.EnqueueDueAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(1, claimed);
         var published = Assert.Single(bus.Of<GenerateTargetCommand>());
         Assert.Equal(target.Id, published.TargetId);
         Assert.Equal(post.Id, published.PostId);
 
-        var reloaded = await db.Context.PostTargets.AsNoTracking().FirstAsync(t => t.Id == target.Id);
+        var reloaded = await db.Context.PostTargets.AsNoTracking().FirstAsync(t => t.Id == target.Id, cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(reloaded.GenerationEnqueuedAt);
     }
 
@@ -59,7 +59,7 @@ public class PostSchedulerServiceTests
         var bus = new FakeBus();
         var svc = New(db, bus, new FixedClock(now));
 
-        var claimed = await svc.EnqueueDueAsync();
+        var claimed = await svc.EnqueueDueAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(0, claimed);
         Assert.Empty(bus.Messages);
@@ -74,7 +74,7 @@ public class PostSchedulerServiceTests
         var bus = new FakeBus();
         var svc = New(db, bus, new FixedClock(now));
 
-        var claimed = await svc.EnqueueDueAsync();
+        var claimed = await svc.EnqueueDueAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(0, claimed);
         Assert.Empty(bus.Messages);
@@ -87,11 +87,11 @@ public class PostSchedulerServiceTests
         var now = DateTimeOffset.UnixEpoch.AddDays(1);
         var (_, target) = Seed(db, now.AddMinutes(-1));
         target.GenerationEnqueuedAt = now.AddSeconds(-5);
-        await db.Context.SaveChangesAsync();
+        await db.Context.SaveChangesAsync(TestContext.Current.CancellationToken);
         var bus = new FakeBus();
         var svc = New(db, bus, new FixedClock(now));
 
-        var claimed = await svc.EnqueueDueAsync();
+        var claimed = await svc.EnqueueDueAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(0, claimed);
         Assert.Empty(bus.Messages);
@@ -106,7 +106,7 @@ public class PostSchedulerServiceTests
         var bus = new FakeBus();
         var svc = New(db, bus, new FixedClock(now));
 
-        var claimed = await svc.EnqueueDueAsync();
+        var claimed = await svc.EnqueueDueAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(0, claimed);
         Assert.Empty(bus.Messages);

@@ -38,8 +38,8 @@ public class ConnectorOperationsServiceTests
         var secrets = new FakeSecretStore();
         var svc = New(db, secrets, new FakeTelegramGateway(), new FakeOAuthConnector("BlueSky", "{\"Did\":\"did:plc:a\"}"));
 
-        var url = await svc.StartOAuthAsync("u1", id, "https://app/cb");
-        var ok = await svc.CompleteOAuthAsync("u1", "request-token", "code", "https://bsky.social");
+        var url = await svc.StartOAuthAsync("u1", id, "https://app/cb", ct: TestContext.Current.CancellationToken);
+        var ok = await svc.CompleteOAuthAsync("u1", "request-token", "code", "https://bsky.social", TestContext.Current.CancellationToken);
 
         Assert.Equal("https://provider/authorize", url);
         Assert.True(ok);
@@ -53,13 +53,13 @@ public class ConnectorOperationsServiceTests
         using var db = TestDbContext.Create();
         var id = await SeedAsync(db, "BlueSky", "{\"Handle\":\"a.bsky.social\"}");
         db.AccountMembers.Add(new AccountMember { OwnerUserId = "u1", MemberUserId = "m1", OwnerEmail = "o@x", MemberEmail = "m@x" });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var secrets = new FakeSecretStore();
         var svc = New(db, secrets, new FakeTelegramGateway(), new FakeOAuthConnector("BlueSky", "{\"Did\":\"did:plc:a\"}"));
 
         // The provider's callback is a plain navigation: no X-Act-As, so only the caller is known.
-        await svc.StartOAuthAsync("u1", id, "https://app/cb", callerUserId: "m1");
-        var ok = await svc.CompleteOAuthAsync("m1", "request-token", "code");
+        await svc.StartOAuthAsync("u1", id, "https://app/cb", callerUserId: "m1", ct: TestContext.Current.CancellationToken);
+        var ok = await svc.CompleteOAuthAsync("m1", "request-token", "code", ct: TestContext.Current.CancellationToken);
 
         Assert.True(ok);
         Assert.Equal("{\"Did\":\"did:plc:a\"}", secrets.Store[UserConnectorService.SecretName(id, "u1")]);
@@ -71,13 +71,13 @@ public class ConnectorOperationsServiceTests
         using var db = TestDbContext.Create();
         var id = await SeedAsync(db, "BlueSky", "{}");
         db.AccountMembers.Add(new AccountMember { OwnerUserId = "u1", MemberUserId = "m1", OwnerEmail = "o@x", MemberEmail = "m@x" });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var svc = New(db, new FakeOAuthConnector("BlueSky", "{}"));
 
-        await svc.StartOAuthAsync("u1", id, "https://app/cb", callerUserId: "m1");
+        await svc.StartOAuthAsync("u1", id, "https://app/cb", callerUserId: "m1", ct: TestContext.Current.CancellationToken);
 
-        Assert.False(await svc.CompleteOAuthAsync("u1", "request-token", "code"));
-        Assert.False(await svc.CompleteOAuthAsync("someone-else", "request-token", "code"));
+        Assert.False(await svc.CompleteOAuthAsync("u1", "request-token", "code", ct: TestContext.Current.CancellationToken));
+        Assert.False(await svc.CompleteOAuthAsync("someone-else", "request-token", "code", ct: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -87,14 +87,14 @@ public class ConnectorOperationsServiceTests
         var id = await SeedAsync(db, "BlueSky", "{}");
         var member = new AccountMember { OwnerUserId = "u1", MemberUserId = "m1", OwnerEmail = "o@x", MemberEmail = "m@x" };
         db.AccountMembers.Add(member);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var svc = New(db, new FakeOAuthConnector("BlueSky", "{}"));
 
-        await svc.StartOAuthAsync("u1", id, "https://app/cb", callerUserId: "m1");
+        await svc.StartOAuthAsync("u1", id, "https://app/cb", callerUserId: "m1", ct: TestContext.Current.CancellationToken);
         db.AccountMembers.Remove(member);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        Assert.False(await svc.CompleteOAuthAsync("m1", "request-token", "code"));
+        Assert.False(await svc.CompleteOAuthAsync("m1", "request-token", "code", ct: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class ConnectorOperationsServiceTests
         var id = await SeedAsync(db, "DiscordWH", "{\"Webhook\":\"http://x\"}");
         var svc = New(db, new FakeConnector("DiscordWH"));
 
-        var state = await svc.IsAuthenticatedAsync("u1", id);
+        var state = await svc.IsAuthenticatedAsync("u1", id, TestContext.Current.CancellationToken);
         Assert.NotNull(state);
         Assert.True(state!.IsAuthenticated);
     }
@@ -119,7 +119,7 @@ public class ConnectorOperationsServiceTests
         secrets.Store[key] = """{"AccessToken":"old","ExpiresAt":"2000-01-01T00:00:00Z"}""";
         var connector = new FakeRefreshableConnector("DeviantArt");
 
-        var state = await New(db, secrets, new FakeTelegramGateway(), connector).IsAuthenticatedAsync("u1", id);
+        var state = await New(db, secrets, new FakeTelegramGateway(), connector).IsAuthenticatedAsync("u1", id, TestContext.Current.CancellationToken);
 
         Assert.True(state!.IsAuthenticated);
         Assert.Equal(1, connector.RefreshCount);
@@ -130,7 +130,7 @@ public class ConnectorOperationsServiceTests
     public async Task Unknown_connector_returns_null()
     {
         using var db = TestDbContext.Create();
-        Assert.Null(await New(db).IsAuthenticatedAsync("u1", Guid.NewGuid()));
+        Assert.Null(await New(db).IsAuthenticatedAsync("u1", Guid.NewGuid(), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public class ConnectorOperationsServiceTests
     {
         using var db = TestDbContext.Create();
         var id = await SeedAsync(db, "Ghost", "{}");
-        var state = await New(db).IsAuthenticatedAsync("u1", id); // no connectors registered
+        var state = await New(db).IsAuthenticatedAsync("u1", id, TestContext.Current.CancellationToken); // no connectors registered
         Assert.NotNull(state);
         Assert.False(state!.IsAuthenticated);
     }
@@ -152,7 +152,7 @@ public class ConnectorOperationsServiceTests
         gw.Steps.Enqueue(new TelegramLoginStep(TelegramLoginStep.NeedsCode, "value", "Verification Code"));
         var svc = New(db, new FakeSecretStore(), gw);
 
-        var step = await svc.TelegramLoginAsync("u1", id, null);
+        var step = await svc.TelegramLoginAsync("u1", id, null, TestContext.Current.CancellationToken);
         Assert.Equal(TelegramLoginStep.NeedsCode, step!.Status);
     }
 
@@ -162,7 +162,7 @@ public class ConnectorOperationsServiceTests
         using var db = TestDbContext.Create();
         var id = await SeedAsync(db, "Telegram", "{}");
         var svc = New(db);
-        Assert.Null(await svc.TelegramLoginAsync("u1", id, null));
+        Assert.Null(await svc.TelegramLoginAsync("u1", id, null, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -176,7 +176,7 @@ public class ConnectorOperationsServiceTests
         var id = await SeedAsync(db, "Platform1", "{}");
         var svc = New(db, connector);
 
-        var limits = await svc.GetLimitsAsync("u1", id);
+        var limits = await svc.GetLimitsAsync("u1", id, TestContext.Current.CancellationToken);
 
         Assert.NotNull(limits);
         Assert.Equal(5_000_000, limits!.ImageSizeLimit);
@@ -195,7 +195,7 @@ public class ConnectorOperationsServiceTests
         var id = await SeedAsync(db, "Platform2", "{}", "My Platform");
         var svc = New(db, new FakeConnectorWithMediaSpec("Platform2", spec));
 
-        var results = await svc.CheckMediaAsync("u1", [id], fileSize: 2_000_000, mimeType: "image/jpeg");
+        var results = await svc.CheckMediaAsync("u1", [id], fileSize: 2_000_000, mimeType: "image/jpeg", ct: TestContext.Current.CancellationToken);
 
         Assert.Single(results);
         Assert.True(results[0].WillResize);
@@ -214,7 +214,7 @@ public class ConnectorOperationsServiceTests
         var id = await SeedAsync(db, "Platform3", "{}");
         var svc = New(db, new FakeConnectorWithMediaSpec("Platform3", spec));
 
-        var results = await svc.CheckMediaAsync("u1", [id], fileSize: 1_000_000, mimeType: "image/png");
+        var results = await svc.CheckMediaAsync("u1", [id], fileSize: 1_000_000, mimeType: "image/png", ct: TestContext.Current.CancellationToken);
 
         Assert.Single(results);
         Assert.False(results[0].WillResize);
@@ -230,7 +230,7 @@ public class ConnectorOperationsServiceTests
         var id = await SeedAsync(db, "Platform4", "{}");
         var svc = New(db, new FakeConnectorWithMediaSpec("Platform4", spec));
 
-        var results = await svc.CheckMediaAsync("u1", [id], fileSize: 20_000_000, mimeType: "video/mp4");
+        var results = await svc.CheckMediaAsync("u1", [id], fileSize: 20_000_000, mimeType: "video/mp4", ct: TestContext.Current.CancellationToken);
 
         Assert.Single(results);
         Assert.True(results[0].WillResize);
@@ -248,7 +248,7 @@ public class ConnectorOperationsServiceTests
         var id = await SeedAsync(db, "Platform6", "{}");
         var svc = New(db, new FakeConnectorWithMediaSpec("Platform6", spec));
 
-        var results = await svc.CheckMediaAsync("u1", [id], fileSize: 1_000_000, mimeType: "image/jpeg");
+        var results = await svc.CheckMediaAsync("u1", [id], fileSize: 1_000_000, mimeType: "image/jpeg", ct: TestContext.Current.CancellationToken);
 
         Assert.Single(results);
         Assert.Equal(4, results[0].MaxMediaAttachments);
@@ -269,8 +269,7 @@ public class ConnectorOperationsServiceTests
         var id = await SeedAsync(db, "Platform7", "{}");
         var svc = New(db, new FakeConnectorWithMediaSpec("Platform7", spec));
 
-        var results = await svc.CheckMediaAsync(
-            "u1", [id], fileSize: 200_000, mimeType: "image/png", width: 6000, height: 4000);
+        var results = await svc.CheckMediaAsync("u1", [id], fileSize: 200_000, mimeType: "image/png", width: 6000, height: 4000, ct: TestContext.Current.CancellationToken);
 
         Assert.Single(results);
         Assert.True(results[0].WillResize);
@@ -288,8 +287,7 @@ public class ConnectorOperationsServiceTests
         var id = await SeedAsync(db, "Platform8", "{}");
         var svc = New(db, new FakeConnectorWithMediaSpec("Platform8", spec));
 
-        var results = await svc.CheckMediaAsync(
-            "u1", [id], fileSize: 200_000, mimeType: "image/png", width: 1200, height: 800);
+        var results = await svc.CheckMediaAsync("u1", [id], fileSize: 200_000, mimeType: "image/png", width: 1200, height: 800, ct: TestContext.Current.CancellationToken);
 
         Assert.Single(results);
         Assert.False(results[0].WillResize);
@@ -306,7 +304,7 @@ public class ConnectorOperationsServiceTests
         var id = await SeedAsync(db, "Platform9", "{}");
         var svc = New(db, new FakeConnectorWithMediaSpec("Platform9", spec));
 
-        var results = await svc.CheckMediaAsync("u1", [id], fileSize: 200_000, mimeType: "image/png");
+        var results = await svc.CheckMediaAsync("u1", [id], fileSize: 200_000, mimeType: "image/png", ct: TestContext.Current.CancellationToken);
 
         Assert.Single(results);
         Assert.False(results[0].WillResize);
@@ -324,7 +322,7 @@ public class ConnectorOperationsServiceTests
         var id = await SeedAsync(db, "Instagram", "{}");
         var svc = New(db, new FakeConnectorWithLimits("Instagram", limits));
 
-        var results = await svc.CheckMediaAsync("u1", [id], fileSize: 100_000, mimeType: "image/jpeg", width, height);
+        var results = await svc.CheckMediaAsync("u1", [id], fileSize: 100_000, mimeType: "image/jpeg", width, height, ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(expected, results[0].NeedsFraming);
         Assert.Equal(0.8, results[0].ImageMinAspectRatio);
@@ -338,7 +336,7 @@ public class ConnectorOperationsServiceTests
         var id = await SeedAsync(db, "Platform8", "{}");
         var svc = New(db, new FakeConnectorWithLimits("Platform8", new ConnectorLimits(null, 4)));
 
-        var results = await svc.CheckMediaAsync("u1", [id], fileSize: 100_000, mimeType: "image/jpeg", 100, 5000);
+        var results = await svc.CheckMediaAsync("u1", [id], fileSize: 100_000, mimeType: "image/jpeg", 100, 5000, ct: TestContext.Current.CancellationToken);
 
         Assert.False(results[0].NeedsFraming);
     }
@@ -349,7 +347,7 @@ public class ConnectorOperationsServiceTests
         using var db = TestDbContext.Create();
         var svc = New(db, new FakeConnector("Platform5"));
 
-        var results = await svc.CheckMediaAsync("u1", [Guid.NewGuid()], fileSize: 1_000_000, mimeType: "image/jpeg");
+        var results = await svc.CheckMediaAsync("u1", [Guid.NewGuid()], fileSize: 1_000_000, mimeType: "image/jpeg", ct: TestContext.Current.CancellationToken);
 
         Assert.Empty(results);
     }
@@ -364,7 +362,7 @@ public class ConnectorOperationsServiceTests
         var id = await SeedAsync(db, "ImageOnly", "{}");
         var svc = New(db, new FakeConnectorWithMediaSpec("ImageOnly", spec));
 
-        var results = await svc.CheckMediaAsync("u1", [id], 1000, "video/mp4");
+        var results = await svc.CheckMediaAsync("u1", [id], 1000, "video/mp4", ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(["image/jpeg", "image/gif"], Assert.Single(results).SupportedMimeTypes);
     }

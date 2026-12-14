@@ -43,7 +43,7 @@ public class OrphanStorageServiceTests
         Put(store, "telegram/u1/session", 90);
         await AddPostAsync(db, Json.Serialize(new[] { new MediaRef("media", "u1/3/used.png", "image/png") }));
 
-        Assert.Equal(1, await New(db, store).PurgeAsync());
+        Assert.Equal(1, await New(db, store).PurgeAsync(TestContext.Current.CancellationToken));
         Assert.Equal(
             new[] { "media/u1/2/recent.png", "media/u1/3/used.png", "telegram/u1/session" },
             store.Blobs.Keys.Order());
@@ -62,7 +62,7 @@ public class OrphanStorageServiceTests
         var gone = $"post/{Guid.NewGuid()}/description-html";
         Put(store, gone, 31);
 
-        Assert.Equal(1, await New(db, store).PurgeAsync());
+        Assert.Equal(1, await New(db, store).PurgeAsync(TestContext.Current.CancellationToken));
         Assert.False(store.Blobs.ContainsKey(gone));
     }
 
@@ -74,7 +74,7 @@ public class OrphanStorageServiceTests
         Put(store, "instagram-staging/new.jpg", 0);
         Put(store, "instagram-staging/old.jpg", 2);
 
-        Assert.Equal(1, await New(db, store).PurgeAsync());
+        Assert.Equal(1, await New(db, store).PurgeAsync(TestContext.Current.CancellationToken));
         Assert.Equal(["instagram-staging/new.jpg"], store.Blobs.Keys);
     }
 
@@ -86,7 +86,7 @@ public class OrphanStorageServiceTests
         Put(store, "media/u1/1/a.png", 31);
         await AddPostAsync(db, "{broken");
 
-        await Assert.ThrowsAsync<JsonException>(() => New(db, store).PurgeAsync());
+        await Assert.ThrowsAsync<JsonException>(() => New(db, store).PurgeAsync(TestContext.Current.CancellationToken));
         Assert.Single(store.Blobs);
     }
 
@@ -98,7 +98,7 @@ public class OrphanStorageServiceTests
         Put(store, "media/u1/1/a.png", 31);
         Put(store, "media/u1/2/b.png", 31);
 
-        Assert.Equal(1, await New(db, store).PurgeAsync());
+        Assert.Equal(1, await New(db, store).PurgeAsync(TestContext.Current.CancellationToken));
         Assert.Equal(["media/u1/1/a.png"], store.Blobs.Keys);
     }
 
@@ -109,7 +109,7 @@ public class OrphanStorageServiceTests
         var store = new FakeObjectStore();
         Put(store, "media/u1/1/a.png", 31);
 
-        Assert.Equal(0, await New(db, store, days: 0).PurgeAsync());
+        Assert.Equal(0, await New(db, store, days: 0).PurgeAsync(TestContext.Current.CancellationToken));
         Assert.Single(store.Blobs);
     }
 }

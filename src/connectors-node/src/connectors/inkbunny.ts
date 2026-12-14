@@ -3,6 +3,7 @@ import { describeError } from "./errors.js";
 import { mediaStoreFromEnv, type MediaStore } from "../media-store.js";
 import { fetchWithUserAgent } from "../user-agent.js";
 import { INKBUNNY_SPEC, limitsFromSpec } from "../media/specs.js";
+import { mediaBlob } from "../media/blob.js";
 import type {
   Connector,
   ConnectorContext,
@@ -125,7 +126,7 @@ export class InkbunnyConnector implements Connector {
       form.set("sid", sid);
       for (const media of post.media) {
         const bytes = await this.mediaStore.fetch(media.container, media.key);
-        form.append("uploadedfile[]", new Blob([bytes], { type: media.contentType }), basename(media.key) || "image");
+        form.append("uploadedfile[]", mediaBlob(bytes, media.contentType), basename(media.key) || "image");
       }
       const upload = await this.api<{ submission_id?: string | number }>("api_upload.php", form);
       if (!upload.submission_id) throw new Error("Inkbunny created no submission id");

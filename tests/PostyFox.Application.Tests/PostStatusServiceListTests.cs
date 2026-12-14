@@ -37,7 +37,7 @@ public class PostStatusServiceListTests
         await SeedAsync(db, "u1", Now.AddDays(-1), PostRootStatus.Delivered, ("DiscordWH", TargetStatus.Delivered));
         await SeedAsync(db, "u2", Now.AddDays(-1), PostRootStatus.Delivered, ("DiscordWH", TargetStatus.Delivered));
 
-        var list = await New(db).ListAsync("u1", activeOnly: false, limit: 50);
+        var list = await New(db).ListAsync("u1", activeOnly: false, limit: 50, ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(2, list.Count);
         Assert.True(list[0].CreatedAt > list[1].CreatedAt);
@@ -51,7 +51,7 @@ public class PostStatusServiceListTests
         await SeedAsync(db, "u1", Now.AddDays(-1), PostRootStatus.Delivered, ("DiscordWH", TargetStatus.Delivered));
         await SeedAsync(db, "u1", Now.AddDays(-1), PostRootStatus.Failed, ("DiscordWH", TargetStatus.Failed));
 
-        var active = await New(db).ListAsync("u1", activeOnly: true, limit: 50);
+        var active = await New(db).ListAsync("u1", activeOnly: true, limit: 50, ct: TestContext.Current.CancellationToken);
 
         Assert.Single(active);
         Assert.Equal(PostRootStatus.Delivering, active[0].RootStatus);
@@ -64,7 +64,7 @@ public class PostStatusServiceListTests
         await SeedAsync(db, "u1", Now.AddDays(-31), PostRootStatus.Delivered, ("DiscordWH", TargetStatus.Delivered));
         await SeedAsync(db, "u1", Now.AddDays(-5), PostRootStatus.Delivered, ("DiscordWH", TargetStatus.Delivered));
 
-        var list = await New(db).ListAsync("u1", activeOnly: false, limit: 50);
+        var list = await New(db).ListAsync("u1", activeOnly: false, limit: 50, ct: TestContext.Current.CancellationToken);
 
         Assert.Single(list);
     }
@@ -76,7 +76,7 @@ public class PostStatusServiceListTests
         await SeedAsync(db, "u1", Now.AddDays(-1), PostRootStatus.PartiallyFailed,
             ("DiscordWH", TargetStatus.Delivered), ("BlueSky", TargetStatus.Failed));
 
-        var row = Assert.Single(await New(db).ListAsync("u1", activeOnly: false, limit: 50));
+        var row = Assert.Single(await New(db).ListAsync("u1", activeOnly: false, limit: 50, ct: TestContext.Current.CancellationToken));
 
         Assert.Equal(2, row.TargetCount);
         Assert.Equal(1, row.DeliveredCount);
@@ -91,7 +91,7 @@ public class PostStatusServiceListTests
         for (var i = 0; i < 3; i++)
             await SeedAsync(db, "u1", Now.AddDays(-i - 1), PostRootStatus.Delivered, ("DiscordWH", TargetStatus.Delivered));
 
-        var list = await New(db).ListAsync("u1", activeOnly: false, limit: 2);
+        var list = await New(db).ListAsync("u1", activeOnly: false, limit: 2, ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(2, list.Count);
     }
@@ -118,9 +118,9 @@ public class PostStatusServiceListTests
         post.Targets.Add(delivered);
         post.Targets.Add(queued);
         db.Posts.Add(post);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var row = Assert.Single(await New(db).ListAsync("u1", activeOnly: false, limit: 50));
+        var row = Assert.Single(await New(db).ListAsync("u1", activeOnly: false, limit: 50, ct: TestContext.Current.CancellationToken));
 
         Assert.Equal(2, row.PendingAutomationCount);
         Assert.NotNull(row.PendingAutomations);

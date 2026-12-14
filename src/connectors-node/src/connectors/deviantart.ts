@@ -10,6 +10,7 @@ import { mediaStoreFromEnv, type MediaStore } from "../media-store.js";
 import { fetchWithUserAgent } from "../user-agent.js";
 import { DEVIANTART_SPEC, limitsFromSpec } from "../media/specs.js";
 import { fetchMedia, withVideoAsGif, type VideoAsGifConfig } from "../media/video-as-gif.js";
+import { mediaBlob } from "../media/blob.js";
 import type {
   Connector,
   ConnectorContext,
@@ -108,7 +109,7 @@ export class DeviantartConnector implements Connector {
       if (post.body) form.set("artist_comments", post.body);
       input.tags.forEach((tag, i) => form.set(`tags[${i}]`, tag));
       for (const [name, value] of input.aiFlags) form.set(name, value);
-      form.set("file", new Blob([bytes], { type: input.media.contentType }), basename(input.media.key) || "image");
+      form.set("file", mediaBlob(bytes, input.media.contentType), basename(input.media.key) || "image");
       const item = await this.api<{ itemid?: number }>(secret, "/stash/submit", form);
       if (item.itemid === undefined) throw new Error("DeviantArt Sta.sh upload returned no item id");
 

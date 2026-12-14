@@ -129,7 +129,7 @@ services:
   # Edge collector: shapes + forwards OTLP to the CENTRAL Data Prepper (config.central.yaml).
   # Holds no OpenSearch secrets. Set OTEL_CENTRAL_HOST to the central Data Prepper host.
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.166.0
+    image: otel/opentelemetry-collector-contrib:0.167.0
     command: ["--config=/etc/otel/config.yaml"]
     environment:
       OTEL_CENTRAL_HOST: "${OTEL_CENTRAL_HOST:-central-data-prepper}"
@@ -325,7 +325,7 @@ services:
   # Internal path router behind the edge. Fans /api/posts + /api/webhooks to post-api and everything
   # else to core-api, preserving the full request path. Never publishes a host port.
   gateway:
-    image: nginx:1.31.10-alpine
+    image: nginx:1.31.11-alpine
     # Before starting nginx, derive its DNS `resolver` from the container's /etc/resolv.conf and
     # write it to the http-context include (nginx.conf pulls in /etc/nginx/resolver.d/*.conf). nginx
     # can't read resolv.conf itself and needs a literal IP, which is runtime-specific: Docker's

@@ -16,8 +16,8 @@ public class AdminEndpointsTests
         using var factory = new CustomWebApplicationFactory();
         using var client = factory.CreateClient();
 
-        var access = await client.GetAsync("/api/admin/access");
-        var response = await client.GetAsync("/api/admin/operational-secrets");
+        var access = await client.GetAsync("/api/admin/access", TestContext.Current.CancellationToken);
+        var response = await client.GetAsync("/api/admin/operational-secrets", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, access.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
@@ -29,12 +29,9 @@ public class AdminEndpointsTests
         using var factory = new CustomWebApplicationFactory { DevAdmin = true };
         using var client = factory.CreateClient();
 
-        var put = await client.PutAsJsonAsync(
-            $"/api/admin/operational-secrets/{OperationalSecretService.TelegramApiId}",
-            new { value = "123456" });
-        var responseBody = await put.Content.ReadAsStringAsync();
-        var list = await client.GetFromJsonAsync<List<OperationalSecretStatus>>(
-            "/api/admin/operational-secrets");
+        var put = await client.PutAsJsonAsync($"/api/admin/operational-secrets/{OperationalSecretService.TelegramApiId}", new { value = "123456" }, cancellationToken: TestContext.Current.CancellationToken);
+        var responseBody = await put.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var list = await client.GetFromJsonAsync<List<OperationalSecretStatus>>("/api/admin/operational-secrets", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
         Assert.DoesNotContain("123456", responseBody);
@@ -42,10 +39,9 @@ public class AdminEndpointsTests
 
         using (var scope = factory.Services.CreateScope())
             Assert.Equal("123456", await scope.ServiceProvider.GetRequiredService<ISecretsProvider>()
-                .GetSecretAsync(OperationalSecretService.TelegramApiId));
+                .GetSecretAsync(OperationalSecretService.TelegramApiId, TestContext.Current.CancellationToken));
 
-        var delete = await client.DeleteAsync(
-            $"/api/admin/operational-secrets/{OperationalSecretService.TelegramApiId}");
+        var delete = await client.DeleteAsync($"/api/admin/operational-secrets/{OperationalSecretService.TelegramApiId}", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
     }
 
@@ -57,8 +53,8 @@ public class AdminEndpointsTests
 
         foreach (var key in new[] { OperationalSecretService.SofurryClientId, OperationalSecretService.SofurryClientSecret })
             Assert.Equal(HttpStatusCode.OK,
-                (await client.PutAsJsonAsync($"/api/admin/operational-secrets/{key}", new { value = "v" })).StatusCode);
-        var list = await client.GetFromJsonAsync<List<OperationalSecretStatus>>("/api/admin/operational-secrets");
+                (await client.PutAsJsonAsync($"/api/admin/operational-secrets/{key}", new { value = "v" }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        var list = await client.GetFromJsonAsync<List<OperationalSecretStatus>>("/api/admin/operational-secrets", cancellationToken: TestContext.Current.CancellationToken);
 
         var sofurry = list!.Where(item => item.Component == "SoFurry").ToList();
         Assert.Equal(2, sofurry.Count);
@@ -73,8 +69,8 @@ public class AdminEndpointsTests
 
         foreach (var key in new[] { OperationalSecretService.DeviantartClientId, OperationalSecretService.DeviantartClientSecret })
             Assert.Equal(HttpStatusCode.OK,
-                (await client.PutAsJsonAsync($"/api/admin/operational-secrets/{key}", new { value = "v" })).StatusCode);
-        var list = await client.GetFromJsonAsync<List<OperationalSecretStatus>>("/api/admin/operational-secrets");
+                (await client.PutAsJsonAsync($"/api/admin/operational-secrets/{key}", new { value = "v" }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        var list = await client.GetFromJsonAsync<List<OperationalSecretStatus>>("/api/admin/operational-secrets", cancellationToken: TestContext.Current.CancellationToken);
 
         var deviantart = list!.Where(item => item.Component == "DeviantArt").ToList();
         Assert.Equal(2, deviantart.Count);
@@ -89,8 +85,8 @@ public class AdminEndpointsTests
 
         foreach (var key in new[] { OperationalSecretService.LinkedinClientId, OperationalSecretService.LinkedinClientSecret })
             Assert.Equal(HttpStatusCode.OK,
-                (await client.PutAsJsonAsync($"/api/admin/operational-secrets/{key}", new { value = "v" })).StatusCode);
-        var list = await client.GetFromJsonAsync<List<OperationalSecretStatus>>("/api/admin/operational-secrets");
+                (await client.PutAsJsonAsync($"/api/admin/operational-secrets/{key}", new { value = "v" }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        var list = await client.GetFromJsonAsync<List<OperationalSecretStatus>>("/api/admin/operational-secrets", cancellationToken: TestContext.Current.CancellationToken);
 
         var linkedin = list!.Where(item => item.Component == "LinkedIn").ToList();
         Assert.Equal(2, linkedin.Count);
@@ -103,9 +99,8 @@ public class AdminEndpointsTests
         using var factory = new CustomWebApplicationFactory();
         using var client = factory.CreateClient();
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/admin/paired-user-agents")).StatusCode);
-        var put = await client.PutAsJsonAsync(
-            "/api/admin/paired-user-agents/FurAffinity", new { usePairedUserAgent = false });
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/admin/paired-user-agents", TestContext.Current.CancellationToken)).StatusCode);
+        var put = await client.PutAsJsonAsync("/api/admin/paired-user-agents/FurAffinity", new { usePairedUserAgent = false }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, put.StatusCode);
     }
 
@@ -115,17 +110,15 @@ public class AdminEndpointsTests
         using var factory = new CustomWebApplicationFactory { DevAdmin = true };
         using var client = factory.CreateClient();
 
-        var before = await client.GetFromJsonAsync<List<PairedUserAgentSetting>>("/api/admin/paired-user-agents");
+        var before = await client.GetFromJsonAsync<List<PairedUserAgentSetting>>("/api/admin/paired-user-agents", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Contains(before!, s => s.Platform == "FurAffinity" && s.UsePairedUserAgent);
         Assert.DoesNotContain(before!, s => s.Platform == "BlueSky");
 
-        var put = await client.PutAsJsonAsync(
-            "/api/admin/paired-user-agents/FurAffinity", new { usePairedUserAgent = false });
-        var after = await client.GetFromJsonAsync<List<PairedUserAgentSetting>>("/api/admin/paired-user-agents");
+        var put = await client.PutAsJsonAsync("/api/admin/paired-user-agents/FurAffinity", new { usePairedUserAgent = false }, cancellationToken: TestContext.Current.CancellationToken);
+        var after = await client.GetFromJsonAsync<List<PairedUserAgentSetting>>("/api/admin/paired-user-agents", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
         Assert.False(after!.Single(s => s.Platform == "FurAffinity").UsePairedUserAgent);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync(
-            "/api/admin/paired-user-agents/BlueSky", new { usePairedUserAgent = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync("/api/admin/paired-user-agents/BlueSky", new { usePairedUserAgent = false }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
     }
 }

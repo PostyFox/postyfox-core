@@ -31,12 +31,11 @@ public class MediaResolverTests
         var resolver = new MediaResolver(store, processor);
         var spec = SpecWithCap(2);
 
-        var result = await resolver.ResolveAsync(
-        [
+        var result = await resolver.ResolveAsync([
             new MediaRef("media", "u1/a/one.png", "image/png"),
             new MediaRef("media", "u1/a/two.png", "image/png"),
             new MediaRef("media", "u1/a/three.png", "image/png"),
-        ], spec);
+        ], spec, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, result.Count);                 // capped
         Assert.Equal(2, processor.Calls.Count);        // each surviving item normalised
@@ -51,7 +50,7 @@ public class MediaResolverTests
         var processor = new RecordingProcessor();
         var resolver = new MediaResolver(new FakeObjectStore(), processor);
 
-        var result = await resolver.ResolveAsync([], SpecWithCap(null));
+        var result = await resolver.ResolveAsync([], SpecWithCap(null), TestContext.Current.CancellationToken);
 
         Assert.Empty(result);
         Assert.Empty(processor.Calls);

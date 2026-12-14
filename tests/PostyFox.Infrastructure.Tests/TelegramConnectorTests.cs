@@ -14,7 +14,7 @@ public class TelegramConnectorTests
     public async Task Deliver_sends_via_gateway_to_configured_chat()
     {
         var gw = new FakeTelegramGateway();
-        var result = await new TelegramConnector(gw).DeliverAsync(Ctx("{\"PhoneNumber\":\"+123\",\"DefaultPostingTarget\":\"555\"}"), Post());
+        var result = await new TelegramConnector(gw).DeliverAsync(Ctx("{\"PhoneNumber\":\"+123\",\"DefaultPostingTarget\":\"555\"}"), Post(), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success);
         Assert.Equal("555", gw.LastSend!.Value.chatId);
@@ -24,30 +24,30 @@ public class TelegramConnectorTests
 
     [Fact]
     public async Task Deliver_fails_without_phone() =>
-        Assert.False((await new TelegramConnector(new FakeTelegramGateway()).DeliverAsync(Ctx("{}"), Post())).Success);
+        Assert.False((await new TelegramConnector(new FakeTelegramGateway()).DeliverAsync(Ctx("{}"), Post(), TestContext.Current.CancellationToken)).Success);
 
     [Fact]
     public async Task Deliver_fails_without_target() =>
-        Assert.False((await new TelegramConnector(new FakeTelegramGateway()).DeliverAsync(Ctx("{\"PhoneNumber\":\"+1\"}"), Post())).Success);
+        Assert.False((await new TelegramConnector(new FakeTelegramGateway()).DeliverAsync(Ctx("{\"PhoneNumber\":\"+1\"}"), Post(), TestContext.Current.CancellationToken)).Success);
 
     [Fact]
     public async Task IsAuthenticated_reflects_gateway()
     {
         var gw = new FakeTelegramGateway { Authenticated = false };
-        var state = await new TelegramConnector(gw).IsAuthenticatedAsync(Ctx("{\"PhoneNumber\":\"+1\"}"));
+        var state = await new TelegramConnector(gw).IsAuthenticatedAsync(Ctx("{\"PhoneNumber\":\"+1\"}"), TestContext.Current.CancellationToken);
         Assert.False(state.IsAuthenticated);
     }
 
     [Fact]
     public async Task ListTargets_returns_gateway_chats() =>
-        Assert.Single(await new TelegramConnector(new FakeTelegramGateway()).ListTargetsAsync(Ctx("{\"PhoneNumber\":\"+1\"}")));
+        Assert.Single(await new TelegramConnector(new FakeTelegramGateway()).ListTargetsAsync(Ctx("{\"PhoneNumber\":\"+1\"}"), TestContext.Current.CancellationToken));
 
     [Fact]
     public async Task Deliver_passes_media_refs_to_gateway()
     {
         var gw = new FakeTelegramGateway();
         var media = new List<MediaRef> { new("media", "k1", "image/jpeg"), new("media", "k2", "image/png") };
-        await new TelegramConnector(gw).DeliverAsync(Ctx("{\"PhoneNumber\":\"+1\",\"DefaultPostingTarget\":\"5\"}"), Post(media));
+        await new TelegramConnector(gw).DeliverAsync(Ctx("{\"PhoneNumber\":\"+1\",\"DefaultPostingTarget\":\"5\"}"), Post(media), TestContext.Current.CancellationToken);
         Assert.Equal(2, gw.LastMediaCount);
         // The connector must hand the gateway Telegram's declared media spec, so bytes get normalized.
         Assert.Same(PostyFox.Infrastructure.Media.PlatformMediaSpecs.Telegram, gw.LastMediaSpec);
@@ -68,7 +68,7 @@ public class TelegramConnectorTests
     public async Task DeleteRemote_sends_the_targets_chat_and_parsed_message_id()
     {
         var gw = new FakeTelegramGateway();
-        var deleted = await new TelegramConnector(gw).DeleteRemoteAsync(Ctx("{\"PhoneNumber\":\"+123\",\"DefaultPostingTarget\":\"555\"}"), "42");
+        var deleted = await new TelegramConnector(gw).DeleteRemoteAsync(Ctx("{\"PhoneNumber\":\"+123\",\"DefaultPostingTarget\":\"555\"}"), "42", TestContext.Current.CancellationToken);
 
         Assert.True(deleted);
         Assert.Equal(("u1", "+123", "555", 42), gw.LastDelete);
@@ -79,17 +79,17 @@ public class TelegramConnectorTests
     {
         var gw = new FakeTelegramGateway();
         var ctx = new ConnectorContext(Guid.NewGuid(), "u1", "{\"PhoneNumber\":\"+123\",\"DefaultPostingTarget\":\"555\"}", null, "999");
-        await new TelegramConnector(gw).DeleteRemoteAsync(ctx, "42");
+        await new TelegramConnector(gw).DeleteRemoteAsync(ctx, "42", TestContext.Current.CancellationToken);
 
         Assert.Equal("999", gw.LastDelete!.Value.chatId);
     }
 
     [Fact]
     public async Task DeleteRemote_fails_without_phone() =>
-        Assert.False(await new TelegramConnector(new FakeTelegramGateway()).DeleteRemoteAsync(Ctx("{}"), "42"));
+        Assert.False(await new TelegramConnector(new FakeTelegramGateway()).DeleteRemoteAsync(Ctx("{}"), "42", TestContext.Current.CancellationToken));
 
     [Fact]
     public async Task DeleteRemote_fails_on_a_non_numeric_external_id() =>
         Assert.False(await new TelegramConnector(new FakeTelegramGateway())
-            .DeleteRemoteAsync(Ctx("{\"PhoneNumber\":\"+1\",\"DefaultPostingTarget\":\"5\"}"), "at://not-a-message-id"));
+            .DeleteRemoteAsync(Ctx("{\"PhoneNumber\":\"+1\",\"DefaultPostingTarget\":\"5\"}"), "at://not-a-message-id", TestContext.Current.CancellationToken));
 }

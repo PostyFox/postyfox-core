@@ -34,7 +34,7 @@ public class ConnectorDestinationServiceTests
         var connectorId = await SeedConnectorAsync(db, "owner");
         var svc = New(db, new FakeRegistry(new FakeConnector("Telegram")));
 
-        var result = await svc.ListAsync("someone-else", connectorId);
+        var result = await svc.ListAsync("someone-else", connectorId, TestContext.Current.CancellationToken);
 
         Assert.Null(result);
     }
@@ -49,7 +49,7 @@ public class ConnectorDestinationServiceTests
         var result = await svc.SetAsync("u1", connectorId, [
             new ConnectorDestinationInput("-100111", "Channel A"),
             new ConnectorDestinationInput("-100222", "Channel B")
-        ]);
+        ], TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
         Assert.Equal(2, result!.Count);
@@ -66,11 +66,11 @@ public class ConnectorDestinationServiceTests
         await svc.SetAsync("u1", connectorId, [
             new ConnectorDestinationInput("-100111", "Channel A"),
             new ConnectorDestinationInput("-100222", "Channel B")
-        ]);
+        ], TestContext.Current.CancellationToken);
 
         var result = await svc.SetAsync("u1", connectorId, [
             new ConnectorDestinationInput("-100111", "Channel A")
-        ]);
+        ], TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
         var only = Assert.Single(result!);
@@ -83,9 +83,9 @@ public class ConnectorDestinationServiceTests
         using var db = TestDbContext.Create();
         var connectorId = await SeedConnectorAsync(db, "u1");
         var svc = New(db, new FakeRegistry(new FakeMultiTargetConnector("Telegram")));
-        await svc.SetAsync("u1", connectorId, [new ConnectorDestinationInput("-100111", "Old Name")]);
+        await svc.SetAsync("u1", connectorId, [new ConnectorDestinationInput("-100111", "Old Name")], TestContext.Current.CancellationToken);
 
-        var result = await svc.SetAsync("u1", connectorId, [new ConnectorDestinationInput("-100111", "New Name")]);
+        var result = await svc.SetAsync("u1", connectorId, [new ConnectorDestinationInput("-100111", "New Name")], TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
         var only = Assert.Single(result!);
@@ -99,7 +99,7 @@ public class ConnectorDestinationServiceTests
         var connectorId = await SeedConnectorAsync(db, "u1", "DiscordWH");
         var svc = New(db, new FakeRegistry(new FakeConnector("DiscordWH"))); // SupportsMultipleTargets: false
 
-        var result = await svc.SetAsync("u1", connectorId, [new ConnectorDestinationInput("x", "y")]);
+        var result = await svc.SetAsync("u1", connectorId, [new ConnectorDestinationInput("x", "y")], TestContext.Current.CancellationToken);
 
         Assert.Null(result);
         Assert.Empty(db.ConnectorDestinations);
@@ -112,7 +112,7 @@ public class ConnectorDestinationServiceTests
         var connectorId = await SeedConnectorAsync(db, "owner");
         var svc = New(db, new FakeRegistry(new FakeMultiTargetConnector("Telegram")));
 
-        var result = await svc.SetAsync("someone-else", connectorId, [new ConnectorDestinationInput("x", "y")]);
+        var result = await svc.SetAsync("someone-else", connectorId, [new ConnectorDestinationInput("x", "y")], TestContext.Current.CancellationToken);
 
         Assert.Null(result);
     }
@@ -123,9 +123,9 @@ public class ConnectorDestinationServiceTests
         using var db = TestDbContext.Create();
         var connectorId = await SeedConnectorAsync(db, "u1");
         var svc = New(db, new FakeRegistry(new FakeMultiTargetConnector("Telegram")));
-        await svc.SetAsync("u1", connectorId, [new ConnectorDestinationInput("-100111", "Channel A")]);
+        await svc.SetAsync("u1", connectorId, [new ConnectorDestinationInput("-100111", "Channel A")], TestContext.Current.CancellationToken);
 
-        var all = await svc.ListAllAsync("u1");
+        var all = await svc.ListAllAsync("u1", TestContext.Current.CancellationToken);
 
         var only = Assert.Single(all);
         Assert.Equal("Telegram", only.Platform);
@@ -140,9 +140,9 @@ public class ConnectorDestinationServiceTests
         using var db = TestDbContext.Create();
         var connectorId = await SeedConnectorAsync(db, "u1");
         var svc = New(db, new FakeRegistry(new FakeMultiTargetConnector("Telegram")));
-        await svc.SetAsync("u1", connectorId, [new ConnectorDestinationInput("-100111", "Channel A")]);
+        await svc.SetAsync("u1", connectorId, [new ConnectorDestinationInput("-100111", "Channel A")], TestContext.Current.CancellationToken);
 
-        var all = await svc.ListAllAsync("someone-else");
+        var all = await svc.ListAllAsync("someone-else", TestContext.Current.CancellationToken);
 
         Assert.Empty(all);
     }

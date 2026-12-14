@@ -51,7 +51,7 @@ public class PostTargetAutomationServiceTests
         var (post, target, automation) = Seed(db, "u1", Now.AddHours(-1));
         var bus = new FakeBus();
 
-        var claimed = await New(db, bus, new FixedClock(Now)).EnqueueDueAsync();
+        var claimed = await New(db, bus, new FixedClock(Now)).EnqueueDueAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(1, claimed);
         var cmd = Assert.Single(bus.Of<ExecuteAutomationCommand>());
@@ -59,7 +59,7 @@ public class PostTargetAutomationServiceTests
         Assert.Equal(target.Id, cmd.TargetId);
         Assert.Equal(automation.Id, cmd.AutomationId);
 
-        var reloaded = await db.Context.PostTargetAutomations.AsNoTracking().FirstAsync(a => a.Id == automation.Id);
+        var reloaded = await db.Context.PostTargetAutomations.AsNoTracking().FirstAsync(a => a.Id == automation.Id, cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(reloaded.EnqueuedAt);
     }
 
@@ -70,7 +70,7 @@ public class PostTargetAutomationServiceTests
         Seed(db, "u1", Now.AddHours(1));
         var bus = new FakeBus();
 
-        var claimed = await New(db, bus, new FixedClock(Now)).EnqueueDueAsync();
+        var claimed = await New(db, bus, new FixedClock(Now)).EnqueueDueAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(0, claimed);
         Assert.Empty(bus.Messages);
@@ -83,7 +83,7 @@ public class PostTargetAutomationServiceTests
         Seed(db, "u1", dueAt: null);
         var bus = new FakeBus();
 
-        Assert.Equal(0, await New(db, bus, new FixedClock(Now)).EnqueueDueAsync());
+        Assert.Equal(0, await New(db, bus, new FixedClock(Now)).EnqueueDueAsync(TestContext.Current.CancellationToken));
         Assert.Empty(bus.Messages);
     }
 
@@ -93,10 +93,10 @@ public class PostTargetAutomationServiceTests
         using var db = new SqliteDb();
         var (_, _, automation) = Seed(db, "u1", Now.AddHours(-1));
         automation.EnqueuedAt = Now.AddMinutes(-1);
-        await db.Context.SaveChangesAsync();
+        await db.Context.SaveChangesAsync(TestContext.Current.CancellationToken);
         var bus = new FakeBus();
 
-        Assert.Equal(0, await New(db, bus, new FixedClock(Now)).EnqueueDueAsync());
+        Assert.Equal(0, await New(db, bus, new FixedClock(Now)).EnqueueDueAsync(TestContext.Current.CancellationToken));
         Assert.Empty(bus.Messages);
     }
 
@@ -107,7 +107,7 @@ public class PostTargetAutomationServiceTests
         Seed(db, "u1", Now.AddHours(-1), status: AutomationStatus.Done);
         var bus = new FakeBus();
 
-        Assert.Equal(0, await New(db, bus, new FixedClock(Now)).EnqueueDueAsync());
+        Assert.Equal(0, await New(db, bus, new FixedClock(Now)).EnqueueDueAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -117,7 +117,7 @@ public class PostTargetAutomationServiceTests
         for (var i = 0; i < 3; i++) Seed(db, "u1", Now.AddHours(-1));
         var bus = new FakeBus();
 
-        var claimed = await New(db, bus, new FixedClock(Now), batchSize: 2).EnqueueDueAsync();
+        var claimed = await New(db, bus, new FixedClock(Now), batchSize: 2).EnqueueDueAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(2, claimed);
     }
@@ -130,10 +130,10 @@ public class PostTargetAutomationServiceTests
         using var db = new SqliteDb();
         var (_, _, automation) = Seed(db, "u1", Now.AddHours(1));
 
-        var outcome = await New(db, new FakeBus(), new FixedClock(Now)).CancelAsync("u1", automation.Id);
+        var outcome = await New(db, new FakeBus(), new FixedClock(Now)).CancelAsync("u1", automation.Id, TestContext.Current.CancellationToken);
 
         Assert.Equal(CancelAutomationOutcome.Cancelled, outcome);
-        var reloaded = await db.Context.PostTargetAutomations.AsNoTracking().FirstAsync(a => a.Id == automation.Id);
+        var reloaded = await db.Context.PostTargetAutomations.AsNoTracking().FirstAsync(a => a.Id == automation.Id, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(AutomationStatus.Cancelled, reloaded.Status);
     }
 
@@ -143,10 +143,10 @@ public class PostTargetAutomationServiceTests
         using var db = new SqliteDb();
         var (_, _, automation) = Seed(db, "u1", Now.AddHours(1));
 
-        var outcome = await New(db, new FakeBus(), new FixedClock(Now)).CancelAsync("someone-else", automation.Id);
+        var outcome = await New(db, new FakeBus(), new FixedClock(Now)).CancelAsync("someone-else", automation.Id, TestContext.Current.CancellationToken);
 
         Assert.Equal(CancelAutomationOutcome.NotFound, outcome);
-        var reloaded = await db.Context.PostTargetAutomations.AsNoTracking().FirstAsync(a => a.Id == automation.Id);
+        var reloaded = await db.Context.PostTargetAutomations.AsNoTracking().FirstAsync(a => a.Id == automation.Id, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(AutomationStatus.Pending, reloaded.Status);
     }
 
@@ -156,7 +156,7 @@ public class PostTargetAutomationServiceTests
         using var db = new SqliteDb();
         var (_, _, automation) = Seed(db, "u1", Now.AddHours(-1), status: AutomationStatus.Done);
 
-        var outcome = await New(db, new FakeBus(), new FixedClock(Now)).CancelAsync("u1", automation.Id);
+        var outcome = await New(db, new FakeBus(), new FixedClock(Now)).CancelAsync("u1", automation.Id, TestContext.Current.CancellationToken);
 
         Assert.Equal(CancelAutomationOutcome.AlreadyDone, outcome);
     }
@@ -165,7 +165,7 @@ public class PostTargetAutomationServiceTests
     public async Task CancelAsync_returns_not_found_for_an_unknown_id()
     {
         using var db = new SqliteDb();
-        var outcome = await New(db, new FakeBus(), new FixedClock(Now)).CancelAsync("u1", Guid.NewGuid());
+        var outcome = await New(db, new FakeBus(), new FixedClock(Now)).CancelAsync("u1", Guid.NewGuid(), TestContext.Current.CancellationToken);
         Assert.Equal(CancelAutomationOutcome.NotFound, outcome);
     }
 }

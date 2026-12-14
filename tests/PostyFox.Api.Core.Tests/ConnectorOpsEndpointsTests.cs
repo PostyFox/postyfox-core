@@ -19,13 +19,13 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
     public async Task Authenticated_and_targets_dispatch_to_the_real_connector()
     {
         var dto = await (await _client.PutAsJsonAsync("/api/connectors", new UserConnectorUpsertRequest(
-            null, "DiscordWH", "Disc", "{\"Webhook\":\"http://x/wh\"}", null, true)))
-            .Content.ReadFromJsonAsync<UserConnectorDto>();
+            null, "DiscordWH", "Disc", "{\"Webhook\":\"http://x/wh\"}", null, true), cancellationToken: TestContext.Current.CancellationToken))
+            .Content.ReadFromJsonAsync<UserConnectorDto>(cancellationToken: TestContext.Current.CancellationToken);
 
-        var auth = await _client.GetFromJsonAsync<AuthState>($"/api/connectors/{dto!.Id}/authenticated");
+        var auth = await _client.GetFromJsonAsync<AuthState>($"/api/connectors/{dto!.Id}/authenticated", cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(auth!.IsAuthenticated); // Discord connector: webhook present ⇒ authenticated
 
-        var targets = await _client.GetFromJsonAsync<List<ConnectorTarget>>($"/api/connectors/{dto.Id}/targets");
+        var targets = await _client.GetFromJsonAsync<List<ConnectorTarget>>($"/api/connectors/{dto.Id}/targets", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Single(targets!);
     }
 
@@ -33,10 +33,10 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
     public async Task Limits_exposes_image_size_cap_from_discord_media_spec()
     {
         var dto = await (await _client.PutAsJsonAsync("/api/connectors", new UserConnectorUpsertRequest(
-            null, "DiscordWH", "Disc", "{\"Webhook\":\"http://x/wh\"}", null, true)))
-            .Content.ReadFromJsonAsync<UserConnectorDto>();
+            null, "DiscordWH", "Disc", "{\"Webhook\":\"http://x/wh\"}", null, true), cancellationToken: TestContext.Current.CancellationToken))
+            .Content.ReadFromJsonAsync<UserConnectorDto>(cancellationToken: TestContext.Current.CancellationToken);
 
-        var limits = await _client.GetFromJsonAsync<ConnectorLimits>($"/api/connectors/{dto!.Id}/limits");
+        var limits = await _client.GetFromJsonAsync<ConnectorLimits>($"/api/connectors/{dto!.Id}/limits", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.NotNull(limits);
         // Discord's PlatformMediaSpecs.Discord declares MaxBytes = 10 MB for images.
@@ -49,15 +49,15 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
     public async Task MediaCheck_returns_will_resize_true_when_image_exceeds_discord_cap()
     {
         var dto = await (await _client.PutAsJsonAsync("/api/connectors", new UserConnectorUpsertRequest(
-            null, "DiscordWH", "My Discord", "{\"Webhook\":\"http://x/wh\"}", null, true)))
-            .Content.ReadFromJsonAsync<UserConnectorDto>();
+            null, "DiscordWH", "My Discord", "{\"Webhook\":\"http://x/wh\"}", null, true), cancellationToken: TestContext.Current.CancellationToken))
+            .Content.ReadFromJsonAsync<UserConnectorDto>(cancellationToken: TestContext.Current.CancellationToken);
 
         // Discord image cap is 10 MB; send 15 MB.
         var resp = await _client.PostAsJsonAsync("/api/connectors/media-check", new MediaCheckRequest(
-            [dto!.Id], FileSize: 15_728_640, MimeType: "image/png"));
+            [dto!.Id], FileSize: 15_728_640, MimeType: "image/png"), cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
-        var results = await resp.Content.ReadFromJsonAsync<List<MediaCheckResultItem>>();
+        var results = await resp.Content.ReadFromJsonAsync<List<MediaCheckResultItem>>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Single(results!);
         Assert.True(results![0].WillResize);
         Assert.Equal("My Discord", results[0].DisplayName);
@@ -68,15 +68,15 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
     public async Task MediaCheck_returns_will_resize_false_when_image_within_discord_cap()
     {
         var dto = await (await _client.PutAsJsonAsync("/api/connectors", new UserConnectorUpsertRequest(
-            null, "DiscordWH", "Disc", "{\"Webhook\":\"http://x/wh\"}", null, true)))
-            .Content.ReadFromJsonAsync<UserConnectorDto>();
+            null, "DiscordWH", "Disc", "{\"Webhook\":\"http://x/wh\"}", null, true), cancellationToken: TestContext.Current.CancellationToken))
+            .Content.ReadFromJsonAsync<UserConnectorDto>(cancellationToken: TestContext.Current.CancellationToken);
 
         // Discord image cap is 10 MB; send 1 MB.
         var resp = await _client.PostAsJsonAsync("/api/connectors/media-check", new MediaCheckRequest(
-            [dto!.Id], FileSize: 1_048_576, MimeType: "image/jpeg"));
+            [dto!.Id], FileSize: 1_048_576, MimeType: "image/jpeg"), cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
-        var results = await resp.Content.ReadFromJsonAsync<List<MediaCheckResultItem>>();
+        var results = await resp.Content.ReadFromJsonAsync<List<MediaCheckResultItem>>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Single(results!);
         Assert.False(results![0].WillResize);
     }
@@ -85,10 +85,10 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
     public async Task MediaCheck_with_empty_list_returns_empty_array()
     {
         var resp = await _client.PostAsJsonAsync("/api/connectors/media-check", new MediaCheckRequest(
-            [], FileSize: 1_000_000, MimeType: "image/jpeg"));
+            [], FileSize: 1_000_000, MimeType: "image/jpeg"), cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
-        var results = await resp.Content.ReadFromJsonAsync<List<MediaCheckResultItem>>();
+        var results = await resp.Content.ReadFromJsonAsync<List<MediaCheckResultItem>>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Empty(results!);
     }
 
@@ -96,14 +96,12 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
     public async Task Cookie_pairing_connects_furaffinity_and_is_one_use()
     {
         var dto = await (await _client.PutAsJsonAsync("/api/connectors", new UserConnectorUpsertRequest(
-            null, "FurAffinity", "FA", "{}", null, true)))
-            .Content.ReadFromJsonAsync<UserConnectorDto>();
+            null, "FurAffinity", "FA", "{}", null, true), cancellationToken: TestContext.Current.CancellationToken))
+            .Content.ReadFromJsonAsync<UserConnectorDto>(cancellationToken: TestContext.Current.CancellationToken);
 
-        var startResponse = await _client.PostAsync(
-            $"/api/connectors/{dto!.Id}/cookie-pairing/start",
-            content: null);
+        var startResponse = await _client.PostAsync($"/api/connectors/{dto!.Id}/cookie-pairing/start", content: null, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, startResponse.StatusCode);
-        var start = await startResponse.Content.ReadFromJsonAsync<ConnectorCookiePairingStart>();
+        var start = await startResponse.Content.ReadFromJsonAsync<ConnectorCookiePairingStart>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(start);
 
         var payload = new
@@ -115,10 +113,10 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
                 ["b"] = "session-b"
             }
         };
-        var complete = await _client.PostAsJsonAsync("/api/connectors/cookie-pairing/complete", payload);
+        var complete = await _client.PostAsJsonAsync("/api/connectors/cookie-pairing/complete", payload, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, complete.StatusCode);
 
-        var replay = await _client.PostAsJsonAsync("/api/connectors/cookie-pairing/complete", payload);
+        var replay = await _client.PostAsJsonAsync("/api/connectors/cookie-pairing/complete", payload, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, replay.StatusCode);
     }
 
@@ -142,10 +140,10 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
                 ConfigJson = "{}",
                 Enabled = true
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             start = (await scope.ServiceProvider
                 .GetRequiredService<ConnectorCookiePairingService>()
-                .StartAsync("owner", connectorId))!;
+                .StartAsync("owner", connectorId, TestContext.Current.CancellationToken))!;
         }
 
         var response = await client.PostAsJsonAsync("/api/connectors/cookie-pairing/complete", new
@@ -156,7 +154,7 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
                 ["a"] = "session-a",
                 ["b"] = "session-b"
             }
-        });
+        }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
@@ -169,8 +167,7 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
         using var isolated = new CustomWebApplicationFactory();
         using var client = isolated.CreateClient();
 
-        var targets = await client.GetFromJsonAsync<List<CookiePairingTargetDto>>(
-            "/api/connectors/cookie-pairing/targets");
+        var targets = await client.GetFromJsonAsync<List<CookiePairingTargetDto>>("/api/connectors/cookie-pairing/targets", cancellationToken: TestContext.Current.CancellationToken);
 
         // Two cookie-authenticated platforms are registered (FurAffinity, Toyhouse); each still gets
         // no connector yet since nothing is configured.
@@ -191,15 +188,14 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
         {
             platform = "FurAffinity",
             cookies = new Dictionary<string, string> { ["a"] = "session-a", ["b"] = "session-b" }
-        });
+        }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var connectors = await client.GetFromJsonAsync<List<UserConnectorDto>>("/api/connectors");
+        var connectors = await client.GetFromJsonAsync<List<UserConnectorDto>>("/api/connectors", cancellationToken: TestContext.Current.CancellationToken);
         var created = Assert.Single(connectors!);
         Assert.Equal("FurAffinity", created.Platform);
 
-        var targets = await client.GetFromJsonAsync<List<CookiePairingTargetDto>>(
-            "/api/connectors/cookie-pairing/targets");
+        var targets = await client.GetFromJsonAsync<List<CookiePairingTargetDto>>("/api/connectors/cookie-pairing/targets", cancellationToken: TestContext.Current.CancellationToken);
         var furAffinity = Assert.Single(targets!, t => t.Platform == "FurAffinity");
         Assert.Equal(created.Id, furAffinity.ConnectorId);
         // Toyhouse is unaffected: pairing one cookie-authenticated platform creates only its connector.
@@ -216,10 +212,10 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
         {
             platform = "FurAffinity",
             cookies = new Dictionary<string, string> { ["a"] = "session-a" }
-        });
+        }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Empty((await client.GetFromJsonAsync<List<UserConnectorDto>>("/api/connectors"))!);
+        Assert.Empty((await client.GetFromJsonAsync<List<UserConnectorDto>>("/api/connectors", cancellationToken: TestContext.Current.CancellationToken))!);
     }
 
     [Fact]
@@ -228,12 +224,12 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
         using var isolated = new CustomWebApplicationFactory { DevMode = false };
         using var client = isolated.CreateClient();
 
-        var targets = await client.GetAsync("/api/connectors/cookie-pairing/targets");
+        var targets = await client.GetAsync("/api/connectors/cookie-pairing/targets", TestContext.Current.CancellationToken);
         var pair = await client.PostAsJsonAsync("/api/connectors/cookie-pairing/pair", new
         {
             platform = "FurAffinity",
             cookies = new Dictionary<string, string> { ["a"] = "session-a", ["b"] = "session-b" }
-        });
+        }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, targets.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, pair.StatusCode);
@@ -245,10 +241,10 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
         using var isolated = new CustomWebApplicationFactory { DevMode = false };
         using var client = isolated.CreateClient();
 
-        var response = await client.GetAsync("/api/connectors/cookie-pairing/sites");
+        var response = await client.GetAsync("/api/connectors/cookie-pairing/sites", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var sites = await response.Content.ReadFromJsonAsync<List<CookiePairingTargetDto>>();
+        var sites = await response.Content.ReadFromJsonAsync<List<CookiePairingTargetDto>>(cancellationToken: TestContext.Current.CancellationToken);
         var site = Assert.Single(sites!, s => s.Platform == "FurAffinity");
         Assert.Equal(["a", "b"], site.CookieNames);
         Assert.Null(site.ConnectorId);
@@ -267,9 +263,9 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
         using var client = isolated.CreateClient();
 
         // No connectors-node in tests: reaching the handler (503, not 401) proves the route is anonymous.
-        var metadata = await client.GetAsync("/api/connectors/oauth/bluesky/client-metadata.json");
-        var jwks = await client.GetAsync("/api/connectors/oauth/bluesky/jwks.json");
-        var other = await client.GetAsync("/api/connectors/oauth/bluesky/secrets.json");
+        var metadata = await client.GetAsync("/api/connectors/oauth/bluesky/client-metadata.json", TestContext.Current.CancellationToken);
+        var jwks = await client.GetAsync("/api/connectors/oauth/bluesky/jwks.json", TestContext.Current.CancellationToken);
+        var other = await client.GetAsync("/api/connectors/oauth/bluesky/secrets.json", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, metadata.StatusCode);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, jwks.StatusCode);

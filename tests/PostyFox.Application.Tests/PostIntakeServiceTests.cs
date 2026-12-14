@@ -41,7 +41,7 @@ public class PostIntakeServiceTests
 
         var result = await svc.CreateAsync("u1", new CreatePostRequest(
             [connectorId], "Title", "Body", "<p>Body</p>", ["tag"], null, null, null, null,
-            TargetRating: new Dictionary<Guid, ContentRating> { [connectorId] = ContentRating.Mature }));
+            TargetRating: new Dictionary<Guid, ContentRating> { [connectorId] = ContentRating.Mature }), TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
         Assert.Single(db.Posts);
@@ -59,7 +59,7 @@ public class PostIntakeServiceTests
         var svc = New(db, bus, new FixedClock(DateTimeOffset.UnixEpoch));
 
         var result = await svc.CreateAsync("u1", new CreatePostRequest(
-            [Guid.NewGuid()], "t", "b", null, null, null, null, null, null));
+            [Guid.NewGuid()], "t", "b", null, null, null, null, null, null), TestContext.Current.CancellationToken);
 
         Assert.Null(result);
         Assert.Empty(bus.Messages);
@@ -74,7 +74,7 @@ public class PostIntakeServiceTests
         var svc = New(db, bus, new FixedClock(DateTimeOffset.UnixEpoch));
 
         var result = await svc.CreateAsync("u1", new CreatePostRequest(
-            [connectorId], "t", "b", null, null, null, null, null, null));
+            [connectorId], "t", "b", null, null, null, null, null, null), TestContext.Current.CancellationToken);
 
         Assert.Null(result);
     }
@@ -89,7 +89,7 @@ public class PostIntakeServiceTests
         var svc = New(db, bus, new FixedClock(now));
 
         await svc.CreateAsync("u1", new CreatePostRequest(
-            [connectorId], "t", "b", null, null, null, null, null, now.AddHours(2)));
+            [connectorId], "t", "b", null, null, null, null, null, now.AddHours(2)), TestContext.Current.CancellationToken);
 
         // Scheduled posts are left for PostSchedulerService to enqueue once PostAt is due, rather
         // than publishing a delayed message here (RabbitMQ no longer carries scheduling delay).
@@ -111,14 +111,14 @@ public class PostIntakeServiceTests
         {
             Id = destinationId, ConnectorId = connectorId, ExternalId = "-100111", Name = "Channel A"
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var bus = new FakeBus();
         var svc = new PostIntakeService(db, new FakeObjectStore(), bus, new FixedClock(DateTimeOffset.UnixEpoch),
             new FakeRegistry(new FakeMultiTargetConnector("Telegram")),
             Microsoft.Extensions.Options.Options.Create(new PipelineOptions()));
 
         var result = await svc.CreateAsync("u1", new CreatePostRequest(
-            [destinationId], "Title", "Body", null, null, null, null, null, null));
+            [destinationId], "Title", "Body", null, null, null, null, null, null), TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
         var target = Assert.Single(db.PostTargets);
@@ -143,14 +143,14 @@ public class PostIntakeServiceTests
         {
             Id = destinationId, ConnectorId = telegramConnectorId, ExternalId = "-100111", Name = "Channel A"
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var bus = new FakeBus();
         var svc = new PostIntakeService(db, new FakeObjectStore(), bus, new FixedClock(DateTimeOffset.UnixEpoch),
             new FakeRegistry(new FakeConnector("DiscordWH"), new FakeMultiTargetConnector("Telegram")),
             Microsoft.Extensions.Options.Options.Create(new PipelineOptions()));
 
         var result = await svc.CreateAsync("u1", new CreatePostRequest(
-            [discordId, destinationId], "Title", "Body", null, null, null, null, null, null));
+            [discordId, destinationId], "Title", "Body", null, null, null, null, null, null), TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
         Assert.Equal(2, db.PostTargets.Count());
@@ -170,7 +170,7 @@ public class PostIntakeServiceTests
 
         var result = await svc.CreateAsync("u1", new CreatePostRequest(
             [connectorId], "Draft title", "Draft body", null, null, null, null, null, null,
-            IsDraft: true));
+            IsDraft: true), TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
         Assert.Equal(PostRootStatus.Draft, result.RootStatus);
@@ -188,7 +188,7 @@ public class PostIntakeServiceTests
         var svc = New(db, bus, new FixedClock(DateTimeOffset.UnixEpoch));
 
         var result = await svc.SaveDraftAsync("u1", new CreatePostRequest(
-            [], "Draft title", null, null, null, null, null, null, null));
+            [], "Draft title", null, null, null, null, null, null, null), TestContext.Current.CancellationToken);
 
         Assert.Equal(PostRootStatus.Draft, result.RootStatus);
         Assert.Single(db.Posts);
@@ -202,10 +202,10 @@ public class PostIntakeServiceTests
         var bus = new FakeBus();
         var svc = New(db, bus, new FixedClock(DateTimeOffset.UnixEpoch));
         var created = await svc.SaveDraftAsync("u1", new CreatePostRequest(
-            [], "Old title", null, null, null, null, null, null, null));
+            [], "Old title", null, null, null, null, null, null, null), TestContext.Current.CancellationToken);
 
         var outcome = await svc.UpdateDraftAsync("u1", created.PostId, new CreatePostRequest(
-            [connectorId], "New title", "New body", null, null, null, null, null, null));
+            [connectorId], "New title", "New body", null, null, null, null, null, null), TestContext.Current.CancellationToken);
 
         Assert.Equal(DraftActionOutcome.Success, outcome);
         var post = Assert.Single(db.Posts);
@@ -221,7 +221,7 @@ public class PostIntakeServiceTests
         var svc = New(db, new FakeBus(), new FixedClock(DateTimeOffset.UnixEpoch));
 
         var outcome = await svc.UpdateDraftAsync("u1", Guid.NewGuid(), new CreatePostRequest(
-            [], "t", null, null, null, null, null, null, null));
+            [], "t", null, null, null, null, null, null, null), TestContext.Current.CancellationToken);
 
         Assert.Equal(DraftActionOutcome.NotFound, outcome);
     }
@@ -234,10 +234,10 @@ public class PostIntakeServiceTests
         var bus = new FakeBus();
         var svc = New(db, bus, new FixedClock(DateTimeOffset.UnixEpoch));
         var created = await svc.CreateAsync("u1", new CreatePostRequest(
-            [connectorId], "t", "b", null, null, null, null, null, null));
+            [connectorId], "t", "b", null, null, null, null, null, null), TestContext.Current.CancellationToken);
 
         var outcome = await svc.UpdateDraftAsync("u1", created!.PostId, new CreatePostRequest(
-            [connectorId], "t2", null, null, null, null, null, null, null));
+            [connectorId], "t2", null, null, null, null, null, null, null), TestContext.Current.CancellationToken);
 
         Assert.Equal(DraftActionOutcome.NotADraft, outcome);
     }
@@ -250,10 +250,10 @@ public class PostIntakeServiceTests
         var bus = new FakeBus();
         var svc = New(db, bus, new FixedClock(DateTimeOffset.UnixEpoch));
         var created = await svc.SaveDraftAsync("u1", new CreatePostRequest(
-            [connectorId], "Draft", "Body", null, null, null, null, null, null));
+            [connectorId], "Draft", "Body", null, null, null, null, null, null), TestContext.Current.CancellationToken);
         db.ChangeTracker.Clear(); // simulates a fresh per-request DbContext, as in production
 
-        var result = await svc.PublishDraftAsync("u1", created.PostId);
+        var result = await svc.PublishDraftAsync("u1", created.PostId, TestContext.Current.CancellationToken);
 
         Assert.Equal(DraftActionOutcome.Success, result.Outcome);
         Assert.Equal(PostRootStatus.Queued, result.Response!.RootStatus);
@@ -272,9 +272,9 @@ public class PostIntakeServiceTests
         var bus = new FakeBus();
         var svc = New(db, bus, new FixedClock(DateTimeOffset.UnixEpoch));
         var created = await svc.SaveDraftAsync("u1", new CreatePostRequest(
-            [Guid.NewGuid()], "Draft", null, null, null, null, null, null, null));
+            [Guid.NewGuid()], "Draft", null, null, null, null, null, null, null), TestContext.Current.CancellationToken);
 
-        var result = await svc.PublishDraftAsync("u1", created.PostId);
+        var result = await svc.PublishDraftAsync("u1", created.PostId, TestContext.Current.CancellationToken);
 
         Assert.Equal(DraftActionOutcome.NoValidTargets, result.Outcome);
         Assert.Null(result.Response);
@@ -289,9 +289,9 @@ public class PostIntakeServiceTests
         var bus = new FakeBus();
         var svc = New(db, bus, new FixedClock(DateTimeOffset.UnixEpoch));
         var created = await svc.CreateAsync("u1", new CreatePostRequest(
-            [connectorId], "t", "b", null, null, null, null, null, null));
+            [connectorId], "t", "b", null, null, null, null, null, null), TestContext.Current.CancellationToken);
 
-        var result = await svc.PublishDraftAsync("u1", created!.PostId);
+        var result = await svc.PublishDraftAsync("u1", created!.PostId, TestContext.Current.CancellationToken);
 
         Assert.Equal(DraftActionOutcome.NotADraft, result.Outcome);
     }
@@ -302,7 +302,7 @@ public class PostIntakeServiceTests
         using var db = TestDbContext.Create();
         var svc = New(db, new FakeBus(), new FixedClock(DateTimeOffset.UnixEpoch));
 
-        var result = await svc.PublishDraftAsync("u1", Guid.NewGuid());
+        var result = await svc.PublishDraftAsync("u1", Guid.NewGuid(), TestContext.Current.CancellationToken);
 
         Assert.Equal(DraftActionOutcome.NotFound, result.Outcome);
     }
@@ -317,7 +317,7 @@ public class PostIntakeServiceTests
         {
             Id = connectorId, UserId = "u1", ServiceDefinitionId = "FurAffinity", DisplayName = "FA", Enabled = true
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var bus = new FakeBus();
         var svc = new PostIntakeService(db, new FakeObjectStore(), bus, new FixedClock(DateTimeOffset.UnixEpoch),
             new FakeRegistry(new FakeConnector("FurAffinity", requiresTags: true)),
@@ -325,7 +325,7 @@ public class PostIntakeServiceTests
 
         await Assert.ThrowsAsync<PostyFox.Application.Connectors.ConnectorValidationException>(() =>
             svc.CreateAsync("u1", new CreatePostRequest(
-                [connectorId], "Title", "Body", null, null, null, null, null, null)));
+                [connectorId], "Title", "Body", null, null, null, null, null, null), TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -341,7 +341,7 @@ public class PostIntakeServiceTests
         {
             Id = connectorId, UserId = "u1", ServiceDefinitionId = "Artconomy", DisplayName = "AC", Enabled = true
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var svc = new PostIntakeService(db, new FakeObjectStore(), new FakeBus(), new FixedClock(DateTimeOffset.UnixEpoch),
             new FakeRegistry(new FakeConnector("Artconomy", requiresTags: true, minTags: 5)),
             Microsoft.Extensions.Options.Options.Create(new PipelineOptions()));
@@ -349,11 +349,11 @@ public class PostIntakeServiceTests
 
         if (rejected)
         {
-            var error = await Assert.ThrowsAsync<PostyFox.Application.Connectors.ConnectorValidationException>(() => svc.CreateAsync("u1", request));
+            var error = await Assert.ThrowsAsync<PostyFox.Application.Connectors.ConnectorValidationException>(() => svc.CreateAsync("u1", request, TestContext.Current.CancellationToken));
             Assert.Contains("at least 5 tags", error.Message);
         }
         else
-            Assert.NotNull(await svc.CreateAsync("u1", request));
+            Assert.NotNull(await svc.CreateAsync("u1", request, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -366,7 +366,7 @@ public class PostIntakeServiceTests
         {
             Id = connectorId, UserId = "u1", ServiceDefinitionId = "Instagram", DisplayName = "IG", Enabled = true
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var bus = new FakeBus();
         var svc = new PostIntakeService(db, new FakeObjectStore(), bus, new FixedClock(DateTimeOffset.UnixEpoch),
             new FakeRegistry(new FakeConnector("Instagram", requiresMedia: true)),
@@ -374,7 +374,7 @@ public class PostIntakeServiceTests
 
         await Assert.ThrowsAsync<PostyFox.Application.Connectors.ConnectorValidationException>(() =>
             svc.CreateAsync("u1", new CreatePostRequest(
-                [connectorId], "Title", "Body", null, null, null, null, null, null)));
+                [connectorId], "Title", "Body", null, null, null, null, null, null), TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -389,7 +389,7 @@ public class PostIntakeServiceTests
         {
             Id = connectorId, UserId = "u1", ServiceDefinitionId = "FurAffinity", DisplayName = "FA", Enabled = true
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var svc = new PostIntakeService(db, new FakeObjectStore(), new FakeBus(), new FixedClock(DateTimeOffset.UnixEpoch),
             new FakeRegistry(new FakeConnector("FurAffinity", requiresTags: true, supportsTextOnly: true)),
             Microsoft.Extensions.Options.Options.Create(new PipelineOptions()));
@@ -398,9 +398,9 @@ public class PostIntakeServiceTests
             withMedia ? [new MediaRef("media", "u1/abc/pic.png", "image/png")] : null, null, null, null);
 
         if (rejected)
-            await Assert.ThrowsAsync<PostyFox.Application.Connectors.ConnectorValidationException>(() => svc.CreateAsync("u1", request));
+            await Assert.ThrowsAsync<PostyFox.Application.Connectors.ConnectorValidationException>(() => svc.CreateAsync("u1", request, TestContext.Current.CancellationToken));
         else
-            Assert.NotNull(await svc.CreateAsync("u1", request));
+            Assert.NotNull(await svc.CreateAsync("u1", request, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -413,7 +413,7 @@ public class PostIntakeServiceTests
         {
             Id = connectorId, UserId = "u1", ServiceDefinitionId = "Instagram", DisplayName = "IG", Enabled = true
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var bus = new FakeBus();
         var svc = new PostIntakeService(db, new FakeObjectStore(), bus, new FixedClock(DateTimeOffset.UnixEpoch),
             new FakeRegistry(new FakeConnector("Instagram", requiresMedia: true)),
@@ -421,7 +421,7 @@ public class PostIntakeServiceTests
 
         var result = await svc.CreateAsync("u1", new CreatePostRequest(
             [connectorId], "Title", "Body", null, null,
-            [new MediaRef("media", "u1/abc/pic.png", "image/png")], null, null, null));
+            [new MediaRef("media", "u1/abc/pic.png", "image/png")], null, null, null), TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
     }
@@ -437,7 +437,7 @@ public class PostIntakeServiceTests
         await Assert.ThrowsAsync<PostyFox.Application.Connectors.ConnectorValidationException>(() =>
             svc.CreateAsync("u1", new CreatePostRequest(
                 [connectorId], "Title", "Body", null, null,
-                [new MediaRef("telegram", "u1/x", "image/png")], null, null, null)));
+                [new MediaRef("telegram", "u1/x", "image/png")], null, null, null), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -451,7 +451,7 @@ public class PostIntakeServiceTests
         await Assert.ThrowsAsync<PostyFox.Application.Connectors.ConnectorValidationException>(() =>
             svc.CreateAsync("u1", new CreatePostRequest(
                 [connectorId], "Title", "Body", null, null,
-                [new MediaRef("media", "u1/abc/pic.png", "image/png", Framing: framing)], null, null, null)));
+                [new MediaRef("media", "u1/abc/pic.png", "image/png", Framing: framing)], null, null, null), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -464,9 +464,9 @@ public class PostIntakeServiceTests
 
         var result = await svc.CreateAsync("u1", new CreatePostRequest(
             [connectorId], "Title", "Body", null, null,
-            [new MediaRef("media", "u1/abc/pic.png", "image/png", Framing: framing)], null, null, null));
+            [new MediaRef("media", "u1/abc/pic.png", "image/png", Framing: framing)], null, null, null), TestContext.Current.CancellationToken);
 
-        var post = await db.Posts.SingleAsync(p => p.Id == result!.PostId);
+        var post = await db.Posts.SingleAsync(p => p.Id == result!.PostId, cancellationToken: TestContext.Current.CancellationToken);
         var media = Json.Deserialize<List<MediaRef>>(post.MediaManifestJson)!;
         Assert.Equal(framing, media[0].Framing);
     }
@@ -482,7 +482,7 @@ public class PostIntakeServiceTests
         await Assert.ThrowsAsync<PostyFox.Application.Connectors.ConnectorValidationException>(() =>
             svc.CreateAsync("u1", new CreatePostRequest(
                 [connectorId], "Title", "Body", null, null,
-                [new MediaRef("media", "u2/victim/pic.png", "image/png")], null, null, null)));
+                [new MediaRef("media", "u2/victim/pic.png", "image/png")], null, null, null), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -495,7 +495,7 @@ public class PostIntakeServiceTests
 
         var result = await svc.CreateAsync("u1", new CreatePostRequest(
             [connectorId], "Title", "Body", null, null,
-            [new MediaRef("media", "u1/abc/pic.png", "image/png")], null, null, null));
+            [new MediaRef("media", "u1/abc/pic.png", "image/png")], null, null, null), TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
     }
@@ -510,7 +510,7 @@ public class PostIntakeServiceTests
         {
             Id = connectorId, UserId = "u1", ServiceDefinitionId = "FurAffinity", DisplayName = "FA", Enabled = true
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var bus = new FakeBus();
         var svc = new PostIntakeService(db, new FakeObjectStore(), bus, new FixedClock(DateTimeOffset.UnixEpoch),
             new FakeRegistry(new FakeConnector("FurAffinity", requiresTags: true)),
@@ -518,7 +518,7 @@ public class PostIntakeServiceTests
 
         var result = await svc.CreateAsync("u1", new CreatePostRequest(
             [connectorId], "Title", "Body", null, ["tag1", "tag2", "tag3"], null, null, null, null,
-            TargetIncludeTags: new Dictionary<Guid, bool> { [connectorId] = false }));
+            TargetIncludeTags: new Dictionary<Guid, bool> { [connectorId] = false }), TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
         var target = Assert.Single(db.PostTargets);
@@ -535,7 +535,7 @@ public class PostIntakeServiceTests
 
         var result = await svc.CreateAsync("u1", new CreatePostRequest(
             [connectorId], "Title", "Body", null, ["tag"], null, null, null, null,
-            TargetIncludeTags: new Dictionary<Guid, bool> { [connectorId] = false }));
+            TargetIncludeTags: new Dictionary<Guid, bool> { [connectorId] = false }), TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
         var target = Assert.Single(db.PostTargets);
@@ -551,7 +551,7 @@ public class PostIntakeServiceTests
         var svc = New(db, bus, new FixedClock(DateTimeOffset.UnixEpoch));
 
         var result = await svc.CreateAsync("u1", new CreatePostRequest(
-            [connectorId], "Title", "Body", null, ["tag"], null, null, null, null));
+            [connectorId], "Title", "Body", null, ["tag"], null, null, null, null), TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
         var target = Assert.Single(db.PostTargets);
@@ -567,7 +567,7 @@ public class PostIntakeServiceTests
         var svc = New(db, bus, new FixedClock(DateTimeOffset.UnixEpoch));
 
         var result = await svc.CreateAsync("u1", new CreatePostRequest(
-            [connectorId], "Title", "Body", null, ["tag"], null, null, null, null));
+            [connectorId], "Title", "Body", null, ["tag"], null, null, null, null), TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
         var target = Assert.Single(db.PostTargets);
@@ -584,7 +584,7 @@ public class PostIntakeServiceTests
 
         var result = await svc.CreateAsync("u1", new CreatePostRequest(
             [connectorId], "Title", "Body", null, ["tag"], null, null, null, null,
-            TargetIncludeTags: new Dictionary<Guid, bool> { [connectorId] = true }));
+            TargetIncludeTags: new Dictionary<Guid, bool> { [connectorId] = true }), TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
         var target = Assert.Single(db.PostTargets);
@@ -601,7 +601,7 @@ public class PostIntakeServiceTests
 
         var result = await svc.CreateAsync("u1", new CreatePostRequest(
             [connectorId], "Title", "Body", null, null, null, null, null, null,
-            TargetRating: new Dictionary<Guid, ContentRating> { [connectorId] = ContentRating.Extreme }));
+            TargetRating: new Dictionary<Guid, ContentRating> { [connectorId] = ContentRating.Extreme }), TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
         var target = Assert.Single(db.PostTargets);
@@ -619,7 +619,7 @@ public class PostIntakeServiceTests
             Id = connectorId, UserId = "u1", ServiceDefinitionId = "FurAffinity", DisplayName = "FA", Enabled = true,
             DefaultRating = ContentRating.Adult
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var bus = new FakeBus();
         var svc = new PostIntakeService(db, new FakeObjectStore(), bus, new FixedClock(DateTimeOffset.UnixEpoch),
             new FakeRegistry(new FakeConnector("FurAffinity")),
@@ -628,7 +628,7 @@ public class PostIntakeServiceTests
         // No TargetRating sent: unlike IncludeTags, intake never falls back to the connector's own
         // default itself (see PostTarget.Rating) — that's left to whoever built the request.
         var result = await svc.CreateAsync("u1", new CreatePostRequest(
-            [connectorId], "Title", "Body", null, null, null, null, null, null));
+            [connectorId], "Title", "Body", null, null, null, null, null, null), TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
         var target = Assert.Single(db.PostTargets);
@@ -644,10 +644,10 @@ public class PostIntakeServiceTests
         var svc = New(db, bus, new FixedClock(DateTimeOffset.UnixEpoch));
         var created = await svc.SaveDraftAsync("u1", new CreatePostRequest(
             [connectorId], "Draft", "Body", null, null, null, null, null, null,
-            TargetRating: new Dictionary<Guid, ContentRating> { [connectorId] = ContentRating.Mature }));
+            TargetRating: new Dictionary<Guid, ContentRating> { [connectorId] = ContentRating.Mature }), TestContext.Current.CancellationToken);
         db.ChangeTracker.Clear();
 
-        var result = await svc.PublishDraftAsync("u1", created.PostId);
+        var result = await svc.PublishDraftAsync("u1", created.PostId, TestContext.Current.CancellationToken);
 
         Assert.Equal(DraftActionOutcome.Success, result.Outcome);
         var target = Assert.Single(db.PostTargets);
@@ -671,7 +671,7 @@ public class PostIntakeServiceTests
             TargetAutomations: new Dictionary<Guid, IReadOnlyList<AutomationRequest>>
             {
                 [connectorId] = [new AutomationRequest(AutomationAction.Delete, 6)]
-            }));
+            }), TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
         var target = Assert.Single(db.PostTargets);
@@ -696,7 +696,7 @@ public class PostIntakeServiceTests
             TargetAutomations: new Dictionary<Guid, IReadOnlyList<AutomationRequest>>
             {
                 [connectorId] = [new AutomationRequest(AutomationAction.Delete, 6)]
-            })));
+            }), TestContext.Current.CancellationToken));
 
         Assert.Empty(db.Posts);
     }
@@ -739,7 +739,7 @@ public class PostIntakeServiceTests
         var mastodon = await SeedPlatformConnectorAsync(db, "u1", "Mastodon");
         var akkoma = await SeedPlatformConnectorAsync(db, "u1", "Akkoma");
 
-        var result = await NewWithNetworks(db).CreateAsync("u1", RepostFrom(mastodon, akkoma));
+        var result = await NewWithNetworks(db).CreateAsync("u1", RepostFrom(mastodon, akkoma), TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
         var automation = Assert.Single(Assert.Single(db.PostTargets).Automations);
@@ -756,8 +756,8 @@ public class PostIntakeServiceTests
         var mastodon = await SeedPlatformConnectorAsync(db, "u1", "Mastodon");
         var svc = NewWithNetworks(db);
 
-        Assert.NotNull(await svc.CreateAsync("u1", RepostFrom(studiofed, mastodon)));
-        Assert.NotNull(await svc.CreateAsync("u1", RepostFrom(studiofed, otherStudiofed)));
+        Assert.NotNull(await svc.CreateAsync("u1", RepostFrom(studiofed, mastodon), TestContext.Current.CancellationToken));
+        Assert.NotNull(await svc.CreateAsync("u1", RepostFrom(studiofed, otherStudiofed), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -769,7 +769,7 @@ public class PostIntakeServiceTests
 
         // Studiofed can't look a post up by its link, so it can only boost posts on Studiofed.
         await Assert.ThrowsAsync<ConnectorValidationException>(() =>
-            NewWithNetworks(db).CreateAsync("u1", RepostFrom(mastodon, studiofed)));
+            NewWithNetworks(db).CreateAsync("u1", RepostFrom(mastodon, studiofed), TestContext.Current.CancellationToken));
         Assert.Empty(db.Posts);
     }
 
@@ -796,7 +796,7 @@ public class PostIntakeServiceTests
         var action = bad == BadReposter.DeleteAction ? AutomationAction.Delete : AutomationAction.Repost;
 
         await Assert.ThrowsAsync<ConnectorValidationException>(() =>
-            NewWithNetworks(db).CreateAsync("u1", RepostFrom(mastodon, by, action)));
+            NewWithNetworks(db).CreateAsync("u1", RepostFrom(mastodon, by, action), TestContext.Current.CancellationToken));
 
         Assert.Empty(db.Posts);
     }
@@ -818,7 +818,7 @@ public class PostIntakeServiceTests
             TargetAutomations: new Dictionary<Guid, IReadOnlyList<AutomationRequest>>
             {
                 [connectorId] = [new AutomationRequest(AutomationAction.Delete, delayHours)]
-            })));
+            }), TestContext.Current.CancellationToken));
 
         Assert.Empty(db.Posts);
     }
@@ -837,10 +837,10 @@ public class PostIntakeServiceTests
             TargetAutomations: new Dictionary<Guid, IReadOnlyList<AutomationRequest>>
             {
                 [connectorId] = [new AutomationRequest(AutomationAction.Delete, 12)]
-            }));
+            }), TestContext.Current.CancellationToken);
         db.ChangeTracker.Clear();
 
-        var result = await svc.PublishDraftAsync("u1", created.PostId);
+        var result = await svc.PublishDraftAsync("u1", created.PostId, TestContext.Current.CancellationToken);
 
         Assert.Equal(DraftActionOutcome.Success, result.Outcome);
         var target = Assert.Single(db.PostTargets);

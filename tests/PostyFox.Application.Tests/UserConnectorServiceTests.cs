@@ -24,7 +24,7 @@ public class UserConnectorServiceTests
     {
         using var db = TestDbContext.Create();
         var (svc, _) = New(db);
-        var result = await svc.UpsertAsync("u1", new UserConnectorUpsertRequest(null, "Nope", "d", "{}", null, true));
+        var result = await svc.UpsertAsync("u1", new UserConnectorUpsertRequest(null, "Nope", "d", "{}", null, true), TestContext.Current.CancellationToken);
         Assert.Null(result);
     }
 
@@ -33,11 +33,10 @@ public class UserConnectorServiceTests
     {
         using var db = TestDbContext.Create();
         SeedDefinition(db);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var (svc, secrets) = New(db);
 
-        var dto = await svc.UpsertAsync("u1",
-            new UserConnectorUpsertRequest(null, "DiscordWH", "My Discord", "{\"Webhook\":\"http://x\"}", "{\"token\":\"abc\"}", true));
+        var dto = await svc.UpsertAsync("u1", new UserConnectorUpsertRequest(null, "DiscordWH", "My Discord", "{\"Webhook\":\"http://x\"}", "{\"token\":\"abc\"}", true), TestContext.Current.CancellationToken);
 
         Assert.NotNull(dto);
         Assert.Equal("DiscordWH", dto!.Platform);
@@ -49,22 +48,20 @@ public class UserConnectorServiceTests
     {
         using var db = TestDbContext.Create();
         SeedDefinition(db);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var (svc, _) = New(db);
 
-        var created = await svc.UpsertAsync("u1",
-            new UserConnectorUpsertRequest(null, "DiscordWH", "D", "{}", "{\"token\":\"abc\"}", true));
+        var created = await svc.UpsertAsync("u1", new UserConnectorUpsertRequest(null, "DiscordWH", "D", "{}", "{\"token\":\"abc\"}", true), TestContext.Current.CancellationToken);
         Assert.Equal(CredentialSource.Manual, created!.CredentialSource);
 
         // An OAuth connect later replaces the credential; re-saving settings without a secret keeps it.
         db.UserConnectors.Single(c => c.Id == created.Id).CredentialSource = CredentialSource.OAuth;
-        await db.SaveChangesAsync();
-        var resaved = await svc.UpsertAsync("u1",
-            new UserConnectorUpsertRequest(created.Id, "DiscordWH", "Renamed", "{}", null, true));
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var resaved = await svc.UpsertAsync("u1", new UserConnectorUpsertRequest(created.Id, "DiscordWH", "Renamed", "{}", null, true), TestContext.Current.CancellationToken);
 
         Assert.Equal(CredentialSource.OAuth, resaved!.CredentialSource);
-        Assert.Equal(CredentialSource.OAuth, (await svc.GetAsync("u1", created.Id))!.CredentialSource);
-        Assert.Equal(CredentialSource.OAuth, Assert.Single(await svc.ListAsync("u1")).CredentialSource);
+        Assert.Equal(CredentialSource.OAuth, (await svc.GetAsync("u1", created.Id, TestContext.Current.CancellationToken))!.CredentialSource);
+        Assert.Equal(CredentialSource.OAuth, Assert.Single(await svc.ListAsync("u1", TestContext.Current.CancellationToken)).CredentialSource);
     }
 
     [Fact]
@@ -72,10 +69,10 @@ public class UserConnectorServiceTests
     {
         using var db = TestDbContext.Create();
         SeedDefinition(db);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var (svc, _) = New(db);
 
-        var dto = await svc.UpsertAsync("u1", new UserConnectorUpsertRequest(null, "DiscordWH", "D", "{}", null, true));
+        var dto = await svc.UpsertAsync("u1", new UserConnectorUpsertRequest(null, "DiscordWH", "D", "{}", null, true), TestContext.Current.CancellationToken);
 
         Assert.Null(dto!.CredentialSource);
     }
@@ -89,11 +86,11 @@ public class UserConnectorServiceTests
             Id = "BlueSky", Name = "BlueSky", Platform = "BlueSky", Enabled = true,
             ConfigSchema = """{ "Handle": { "label": "Handle", "pattern": "^[^@]", "message": "No leading @." } }"""
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var (svc, _) = New(db);
 
         var ex = await Assert.ThrowsAsync<ConnectorValidationException>(() =>
-            svc.UpsertAsync("u1", new UserConnectorUpsertRequest(null, "BlueSky", "Bsky", "{\"Handle\":\"@me\"}", null, true)));
+            svc.UpsertAsync("u1", new UserConnectorUpsertRequest(null, "BlueSky", "Bsky", "{\"Handle\":\"@me\"}", null, true), TestContext.Current.CancellationToken));
         Assert.Equal("No leading @.", ex.Message);
         Assert.Empty(db.UserConnectors);
     }
@@ -103,15 +100,14 @@ public class UserConnectorServiceTests
     {
         using var db = TestDbContext.Create();
         SeedDefinition(db);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var (svc, _) = New(db);
 
-        var dto = await svc.UpsertAsync("u1",
-            new UserConnectorUpsertRequest(null, "DiscordWH", "My Discord", "{}", null, true, DefaultIncludeTags: false));
+        var dto = await svc.UpsertAsync("u1", new UserConnectorUpsertRequest(null, "DiscordWH", "My Discord", "{}", null, true, DefaultIncludeTags: false), TestContext.Current.CancellationToken);
 
         Assert.NotNull(dto);
         Assert.False(dto!.DefaultIncludeTags);
-        var stored = await svc.GetAsync("u1", dto.Id);
+        var stored = await svc.GetAsync("u1", dto.Id, TestContext.Current.CancellationToken);
         Assert.False(stored!.DefaultIncludeTags);
     }
 
@@ -120,15 +116,14 @@ public class UserConnectorServiceTests
     {
         using var db = TestDbContext.Create();
         SeedDefinition(db);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var (svc, _) = New(db);
 
-        var dto = await svc.UpsertAsync("u1",
-            new UserConnectorUpsertRequest(null, "DiscordWH", "My Discord", "{}", null, true, DefaultRating: ContentRating.Mature));
+        var dto = await svc.UpsertAsync("u1", new UserConnectorUpsertRequest(null, "DiscordWH", "My Discord", "{}", null, true, DefaultRating: ContentRating.Mature), TestContext.Current.CancellationToken);
 
         Assert.NotNull(dto);
         Assert.Equal(ContentRating.Mature, dto!.DefaultRating);
-        var stored = await svc.GetAsync("u1", dto.Id);
+        var stored = await svc.GetAsync("u1", dto.Id, TestContext.Current.CancellationToken);
         Assert.Equal(ContentRating.Mature, stored!.DefaultRating);
     }
 
@@ -137,10 +132,10 @@ public class UserConnectorServiceTests
     {
         using var db = TestDbContext.Create();
         SeedDefinition(db);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var (svc, _) = New(db);
 
-        var dto = await svc.UpsertAsync("u1", new UserConnectorUpsertRequest(null, "DiscordWH", "d", "{}", null, true));
+        var dto = await svc.UpsertAsync("u1", new UserConnectorUpsertRequest(null, "DiscordWH", "d", "{}", null, true), TestContext.Current.CancellationToken);
 
         Assert.NotNull(dto);
         Assert.Null(dto!.DefaultRating);
@@ -151,11 +146,11 @@ public class UserConnectorServiceTests
     {
         using var db = TestDbContext.Create();
         SeedDefinition(db);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var (svc, secrets) = New(db);
-        var dto = await svc.UpsertAsync("u1", new UserConnectorUpsertRequest(null, "DiscordWH", "d", "{}", "{\"s\":1}", true));
+        var dto = await svc.UpsertAsync("u1", new UserConnectorUpsertRequest(null, "DiscordWH", "d", "{}", "{\"s\":1}", true), TestContext.Current.CancellationToken);
 
-        Assert.True(await svc.DeleteAsync("u1", dto!.Id));
+        Assert.True(await svc.DeleteAsync("u1", dto!.Id, TestContext.Current.CancellationToken));
         Assert.Empty(db.UserConnectors);
         Assert.Empty(secrets.Store);
     }

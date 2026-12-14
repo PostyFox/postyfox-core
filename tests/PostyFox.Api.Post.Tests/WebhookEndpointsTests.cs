@@ -46,18 +46,18 @@ public class WebhookEndpointsTests : IClassFixture<CustomWebApplicationFactory>
     [Fact]
     public async Task Valid_webhook_is_processed()
     {
-        var resp = await _client.SendAsync(Signed("{\"account\":\"acme\",\"variables\":{}}", "wh1"));
+        var resp = await _client.SendAsync(Signed("{\"account\":\"acme\",\"variables\":{}}", "wh1"), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
-        var payload = await resp.Content.ReadFromJsonAsync<Dictionary<string, int>>();
+        var payload = await resp.Content.ReadFromJsonAsync<Dictionary<string, int>>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(1, payload!["processed"]);
     }
 
     [Fact]
     public async Task Challenge_is_echoed()
     {
-        var resp = await _client.SendAsync(Signed("{\"challenge\":\"hello-echo\"}", "wh-challenge"));
+        var resp = await _client.SendAsync(Signed("{\"challenge\":\"hello-echo\"}", "wh-challenge"), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
-        Assert.Equal("hello-echo", await resp.Content.ReadAsStringAsync());
+        Assert.Equal("hello-echo", await resp.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public class WebhookEndpointsTests : IClassFixture<CustomWebApplicationFactory>
     {
         var req = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/generic")
         { Content = new StringContent("{\"challenge\":\"hello-echo\"}", Encoding.UTF8, "application/json") };
-        var resp = await _client.SendAsync(req);
+        var resp = await _client.SendAsync(req, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
     }
 
@@ -76,7 +76,7 @@ public class WebhookEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         { Content = new StringContent("{\"account\":\"acme\"}", Encoding.UTF8, "application/json") };
         req.Headers.Add("X-Signature", "deadbeef");
         req.Headers.Add("X-Message-Id", "bad1");
-        var resp = await _client.SendAsync(req);
+        var resp = await _client.SendAsync(req, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
     }
 
@@ -85,7 +85,7 @@ public class WebhookEndpointsTests : IClassFixture<CustomWebApplicationFactory>
     {
         var req = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/nope")
         { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
-        var resp = await _client.SendAsync(req);
+        var resp = await _client.SendAsync(req, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, resp.StatusCode);
     }
 }

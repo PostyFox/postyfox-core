@@ -15,10 +15,10 @@ public class TemplateServiceTests
         using var db = TestDbContext.Create();
         var svc = NewService(db);
 
-        var created = await svc.UpsertAsync("u1", new TemplateUpsertRequest(null, "Title", "Body"));
+        var created = await svc.UpsertAsync("u1", new TemplateUpsertRequest(null, "Title", "Body"), TestContext.Current.CancellationToken);
         Assert.NotEqual(Guid.Empty, created.Id);
 
-        var updated = await svc.UpsertAsync("u1", new TemplateUpsertRequest(created.Id, "New", "New body"));
+        var updated = await svc.UpsertAsync("u1", new TemplateUpsertRequest(created.Id, "New", "New body"), TestContext.Current.CancellationToken);
         Assert.Equal(created.Id, updated.Id);
         Assert.Equal("New", updated.Title);
         Assert.Single(db.Templates);
@@ -29,11 +29,11 @@ public class TemplateServiceTests
     {
         using var db = TestDbContext.Create();
         var svc = NewService(db);
-        var created = await svc.UpsertAsync("owner", new TemplateUpsertRequest(null, "T", "B"));
+        var created = await svc.UpsertAsync("owner", new TemplateUpsertRequest(null, "T", "B"), TestContext.Current.CancellationToken);
 
-        Assert.Null(await svc.GetAsync("intruder", created.Id));
-        Assert.False(await svc.DeleteAsync("intruder", created.Id));
-        Assert.True(await svc.DeleteAsync("owner", created.Id));
+        Assert.Null(await svc.GetAsync("intruder", created.Id, TestContext.Current.CancellationToken));
+        Assert.False(await svc.DeleteAsync("intruder", created.Id, TestContext.Current.CancellationToken));
+        Assert.True(await svc.DeleteAsync("owner", created.Id, TestContext.Current.CancellationToken));
         Assert.Empty(db.Templates);
     }
 }

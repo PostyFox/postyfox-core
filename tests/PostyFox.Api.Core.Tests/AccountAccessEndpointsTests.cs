@@ -23,10 +23,10 @@ public class AccountAccessEndpointsTests
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add("X-Auth-Request-Email", "dev-user@example.com");
 
-        var selfInvite = await client.PostAsJsonAsync("/api/profile/invites", new { email = "dev-user@example.com" });
+        var selfInvite = await client.PostAsJsonAsync("/api/profile/invites", new { email = "dev-user@example.com" }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, selfInvite.StatusCode);
 
-        var badEmail = await client.PostAsJsonAsync("/api/profile/invites", new { email = "not-an-email" });
+        var badEmail = await client.PostAsJsonAsync("/api/profile/invites", new { email = "not-an-email" }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, badEmail.StatusCode);
     }
 
@@ -37,21 +37,21 @@ public class AccountAccessEndpointsTests
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add("X-Auth-Request-Email", "dev-user@example.com");
 
-        var create = await client.PostAsJsonAsync("/api/profile/invites", new { email = "friend@example.com" });
+        var create = await client.PostAsJsonAsync("/api/profile/invites", new { email = "friend@example.com" }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, create.StatusCode);
-        var invite = await create.Content.ReadFromJsonAsync<AccountInviteDto>();
+        var invite = await create.Content.ReadFromJsonAsync<AccountInviteDto>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(InviteStatus.Pending, invite!.Status);
 
-        var sent = await client.GetFromJsonAsync<List<AccountInviteDto>>("/api/profile/invites");
+        var sent = await client.GetFromJsonAsync<List<AccountInviteDto>>("/api/profile/invites", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Contains(sent!, i => i.Id == invite.Id);
 
         var email = factory.Services.GetRequiredService<IEmailSender>() as FakeEmailSender ?? throw new InvalidOperationException();
         var captured = Assert.Single(email.Sent);
         Assert.Equal("friend@example.com", captured.To);
 
-        var revoke = await client.DeleteAsync($"/api/profile/invites/{invite.Id}");
+        var revoke = await client.DeleteAsync($"/api/profile/invites/{invite.Id}", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
-        var revokeAgain = await client.DeleteAsync($"/api/profile/invites/{invite.Id}");
+        var revokeAgain = await client.DeleteAsync($"/api/profile/invites/{invite.Id}", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, revokeAgain.StatusCode);
     }
 
@@ -78,24 +78,24 @@ public class AccountAccessEndpointsTests
                 InviteId = Guid.NewGuid(),
                 CreatedAt = DateTimeOffset.UtcNow
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         using var client = factory.CreateClient();
 
         // No header: dev-user sees their own (empty) template list.
-        var own = await client.GetFromJsonAsync<List<TemplateDto>>("/api/templates");
+        var own = await client.GetFromJsonAsync<List<TemplateDto>>("/api/templates", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Empty(own!);
 
         // Valid membership: acting as owner-1 surfaces their data.
         client.DefaultRequestHeaders.Add(AuthConstants.ActAsHeader, "owner-1");
-        var asOwner = await client.GetFromJsonAsync<List<TemplateDto>>("/api/templates");
+        var asOwner = await client.GetFromJsonAsync<List<TemplateDto>>("/api/templates", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Single(asOwner!);
 
         // No membership to this id: header is ignored, falls back to acting as self.
         client.DefaultRequestHeaders.Remove(AuthConstants.ActAsHeader);
         client.DefaultRequestHeaders.Add(AuthConstants.ActAsHeader, "someone-with-no-grant");
-        var asStranger = await client.GetFromJsonAsync<List<TemplateDto>>("/api/templates");
+        var asStranger = await client.GetFromJsonAsync<List<TemplateDto>>("/api/templates", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Empty(asStranger!);
     }
 
@@ -111,14 +111,14 @@ public class AccountAccessEndpointsTests
         using var owner = factory.CreateClient();
         owner.DefaultRequestHeaders.Add("X-Auth-Request-Email", "owner@example.com");
 
-        await owner.PostAsJsonAsync("/api/profile/invites", new { email = "friend@example.com" });
+        await owner.PostAsJsonAsync("/api/profile/invites", new { email = "friend@example.com" }, cancellationToken: TestContext.Current.CancellationToken);
         var email = factory.Services.GetRequiredService<IEmailSender>() as FakeEmailSender ?? throw new InvalidOperationException();
         var token = Regex.Match(email.Sent.Single().Body, "token=([^\\s]+)").Groups[1].Value;
         Assert.False(string.IsNullOrEmpty(token));
 
         using var wrongEmail = factory.CreateClient();
         wrongEmail.DefaultRequestHeaders.Add("X-Auth-Request-Email", "not-the-invitee@example.com");
-        var mismatch = await wrongEmail.PostAsJsonAsync("/api/profile/invites/accept", new { token });
+        var mismatch = await wrongEmail.PostAsJsonAsync("/api/profile/invites/accept", new { token }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, mismatch.StatusCode);
     }
 
@@ -138,41 +138,40 @@ public class AccountAccessEndpointsTests
                 InviteId = Guid.NewGuid(),
                 CreatedAt = DateTimeOffset.UtcNow
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         using var client = factory.CreateClient();
-        var accounts = await client.GetFromJsonAsync<List<AccountAccessDto>>("/api/profile/accounts");
+        var accounts = await client.GetFromJsonAsync<List<AccountAccessDto>>("/api/profile/accounts", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Contains(accounts!, a => !a.IsSelf && a.UserId == "owner-1" && a.Email == "owner@example.com");
         Assert.Contains(accounts!, a => a.IsSelf && a.UserId == "dev-user");
 
         // Members list is scoped to the owner: dev-user (the member here, not the owner) sees none.
-        var members = await client.GetFromJsonAsync<List<AccountMemberDto>>("/api/profile/members");
+        var members = await client.GetFromJsonAsync<List<AccountMemberDto>>("/api/profile/members", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Empty(members!);
 
-        var remove = await client.DeleteAsync("/api/profile/members/dev-user");
+        var remove = await client.DeleteAsync("/api/profile/members/dev-user", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, remove.StatusCode); // dev-user owns no account here
 
         // Still the caller's own list while acting as the owner, so they can switch back.
         client.DefaultRequestHeaders.Add(AuthConstants.ActAsHeader, "owner-1");
-        var whileActing = await client.GetFromJsonAsync<List<AccountAccessDto>>("/api/profile/accounts");
+        var whileActing = await client.GetFromJsonAsync<List<AccountAccessDto>>("/api/profile/accounts", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(accounts, whileActing);
 
         // Managing access and API keys is the owner's alone.
         HttpResponseMessage[] refused =
         [
-            await client.GetAsync("/api/profile/members"),
-            await client.DeleteAsync("/api/profile/members/dev-user"),
-            await client.GetAsync("/api/profile/invites"),
-            await client.GetAsync("/api/profile/invites/pending"),
-            await client.PostAsJsonAsync("/api/profile/invites", new { email = "friend@example.com" }),
-            await client.DeleteAsync($"/api/profile/invites/{Guid.NewGuid()}"),
-            await client.PostAsJsonAsync("/api/profile/invites/accept", new { token = "t" }),
-            await client.PostAsync($"/api/profile/invites/{Guid.NewGuid()}/accept", null),
-            await client.GetAsync("/api/profile/keys"),
-            await client.PostAsJsonAsync("/api/profile/keys", new { name = "k" }),
-            await client.DeleteAsync($"/api/profile/keys/{Guid.NewGuid()}")
-        ];
+            await client.GetAsync("/api/profile/members", TestContext.Current.CancellationToken),
+            await client.DeleteAsync("/api/profile/members/dev-user", TestContext.Current.CancellationToken),
+            await client.GetAsync("/api/profile/invites", TestContext.Current.CancellationToken),
+            await client.GetAsync("/api/profile/invites/pending", TestContext.Current.CancellationToken),
+            await client.PostAsJsonAsync("/api/profile/invites", new { email = "friend@example.com" }, cancellationToken: TestContext.Current.CancellationToken),
+            await client.DeleteAsync($"/api/profile/invites/{Guid.NewGuid()}", TestContext.Current.CancellationToken),
+            await client.PostAsJsonAsync("/api/profile/invites/accept", new { token = "t" }, cancellationToken: TestContext.Current.CancellationToken),
+            await client.PostAsync($"/api/profile/invites/{Guid.NewGuid()}/accept", null, TestContext.Current.CancellationToken),
+            await client.GetAsync("/api/profile/keys", TestContext.Current.CancellationToken),
+            await client.PostAsJsonAsync("/api/profile/keys", new { name = "k" }, cancellationToken: TestContext.Current.CancellationToken),
+            await client.DeleteAsync($"/api/profile/keys/{Guid.NewGuid()}", TestContext.Current.CancellationToken)];
         Assert.All(refused, r => Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode));
     }
 }

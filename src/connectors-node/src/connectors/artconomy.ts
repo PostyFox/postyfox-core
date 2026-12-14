@@ -5,6 +5,7 @@ import { ARTCONOMY_SPEC, limitsFromSpec } from "../media/specs.js";
 import { fetchMedia, withVideoAsGif, type VideoAsGifConfig } from "../media/video-as-gif.js";
 import { challengeSolverFromEnv } from "../scraping/challenge-solver.js";
 import { throwIfCloudflareChallenge } from "../scraping/cloudflare.js";
+import { mediaBlob } from "../media/blob.js";
 import {
   CookieScraperSession,
   type ScraperResponse,
@@ -146,7 +147,7 @@ export class ArtconomyConnector implements Connector {
     const media = post.media[0];
     const bytes = await fetchMedia(this.mediaStore, media, ARTCONOMY_SPEC.image);
     const form = new FormData();
-    form.set("files[]", new Blob([bytes], { type: media.contentType }), this.filename(media.key, media.contentType));
+    form.set("files[]", mediaBlob(bytes, media.contentType), this.filename(media.key, media.contentType));
 
     const upload = await session.request("/api/lib/asset/", {
       method: "POST",

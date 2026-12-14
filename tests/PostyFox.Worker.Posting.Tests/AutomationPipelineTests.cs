@@ -83,7 +83,7 @@ public class AutomationPipelineTests
                 TargetAutomations: new Dictionary<Guid, IReadOnlyList<AutomationRequest>>
                 {
                     [target] = [new AutomationRequest(AutomationAction.Repost, 5.0 / 60, reposter)]
-                })));
+                }), TestContext.Current.CancellationToken));
         }
         var automation = await h.InScopeAsync(db => db.PostTargetAutomations.Include(a => a.PostTarget).AsNoTracking().FirstAsync());
         Assert.NotNull(automation.DueAt);
@@ -94,7 +94,7 @@ public class AutomationPipelineTests
             await handler.HandleAsync(new ExecuteAutomationCommand
             {
                 PostId = automation.PostTarget!.PostId, TargetId = automation.PostTargetId, AutomationId = automation.Id
-            }, default);
+            }, TestContext.Current.CancellationToken);
         }
 
         Assert.Equal(0, mastodon.RepostCalls);
@@ -118,7 +118,7 @@ public class AutomationPipelineTests
         using (var scope = h.Services.CreateScope())
         {
             var handler = scope.ServiceProvider.GetRequiredService<IMessageHandler<ExecuteAutomationCommand>>();
-            await handler.HandleAsync(new ExecuteAutomationCommand { PostId = post.Id, TargetId = target.Id, AutomationId = automation.Id }, default);
+            await handler.HandleAsync(new ExecuteAutomationCommand { PostId = post.Id, TargetId = target.Id, AutomationId = automation.Id }, TestContext.Current.CancellationToken);
         }
 
         Assert.Equal(0, akkoma.RepostCalls);
@@ -162,7 +162,7 @@ public class AutomationPipelineTests
         using (var scope = h.Services.CreateScope())
         {
             var handler = scope.ServiceProvider.GetRequiredService<IMessageHandler<ExecuteAutomationCommand>>();
-            await handler.HandleAsync(new ExecuteAutomationCommand { PostId = post.Id, TargetId = target.Id, AutomationId = automation.Id }, default);
+            await handler.HandleAsync(new ExecuteAutomationCommand { PostId = post.Id, TargetId = target.Id, AutomationId = automation.Id }, TestContext.Current.CancellationToken);
         }
 
         Assert.Equal(1, connector.RepostCalls);
@@ -183,7 +183,7 @@ public class AutomationPipelineTests
         using (var scope = h.Services.CreateScope())
         {
             var handler = scope.ServiceProvider.GetRequiredService<IMessageHandler<ExecuteAutomationCommand>>();
-            await handler.HandleAsync(new ExecuteAutomationCommand { PostId = post.Id, TargetId = target.Id, AutomationId = automation.Id }, default);
+            await handler.HandleAsync(new ExecuteAutomationCommand { PostId = post.Id, TargetId = target.Id, AutomationId = automation.Id }, TestContext.Current.CancellationToken);
         }
 
         Assert.Equal(1, connector.DeleteCalls);
@@ -202,7 +202,7 @@ public class AutomationPipelineTests
         using (var scope = h.Services.CreateScope())
         {
             var handler = scope.ServiceProvider.GetRequiredService<IMessageHandler<ExecuteAutomationCommand>>();
-            await handler.HandleAsync(new ExecuteAutomationCommand { PostId = post.Id, TargetId = target.Id, AutomationId = automation.Id }, default);
+            await handler.HandleAsync(new ExecuteAutomationCommand { PostId = post.Id, TargetId = target.Id, AutomationId = automation.Id }, TestContext.Current.CancellationToken);
         }
 
         var reloaded = await h.InScopeAsync(db => db.PostTargetAutomations.AsNoTracking().FirstAsync());
@@ -223,7 +223,7 @@ public class AutomationPipelineTests
         using (var scope = h.Services.CreateScope())
         {
             var handler = scope.ServiceProvider.GetRequiredService<IMessageHandler<ExecuteAutomationCommand>>();
-            await handler.HandleAsync(new ExecuteAutomationCommand { PostId = post.Id, TargetId = target.Id, AutomationId = automation.Id }, default);
+            await handler.HandleAsync(new ExecuteAutomationCommand { PostId = post.Id, TargetId = target.Id, AutomationId = automation.Id }, TestContext.Current.CancellationToken);
         }
 
         Assert.Equal(0, connector.RepostCalls);
@@ -248,7 +248,7 @@ public class AutomationPipelineTests
         using (var scope = h.Services.CreateScope())
         {
             var handler = scope.ServiceProvider.GetRequiredService<IMessageHandler<ExecuteAutomationCommand>>();
-            await handler.HandleAsync(new ExecuteAutomationCommand { PostId = post.Id, TargetId = target.Id, AutomationId = automation.Id }, default);
+            await handler.HandleAsync(new ExecuteAutomationCommand { PostId = post.Id, TargetId = target.Id, AutomationId = automation.Id }, TestContext.Current.CancellationToken);
         }
 
         Assert.Equal(0, connector.DeleteCalls); // never actually ran the cancelled rule

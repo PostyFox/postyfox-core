@@ -14,7 +14,7 @@ public class MediaCopierTests
         store.Blobs["media/u1/original/a.png"] = "PNGDATA"u8.ToArray();
         var copier = new MediaCopier(store);
 
-        var copy = await copier.CopyAsync("u1", new MediaRef("media", "u1/original/a.png", "image/png"));
+        var copy = await copier.CopyAsync("u1", new MediaRef("media", "u1/original/a.png", "image/png"), TestContext.Current.CancellationToken);
 
         Assert.StartsWith("u1/", copy.Key);
         Assert.NotEqual("u1/original/a.png", copy.Key);
@@ -27,7 +27,7 @@ public class MediaCopierTests
         var copier = new MediaCopier(store);
 
         await Assert.ThrowsAsync<ConnectorValidationException>(() =>
-            copier.CopyAsync("u1", new MediaRef("media", "u2/victim/a.png", "image/png")));
+            copier.CopyAsync("u1", new MediaRef("media", "u2/victim/a.png", "image/png"), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -37,6 +37,6 @@ public class MediaCopierTests
         var copier = new MediaCopier(store);
 
         await Assert.ThrowsAsync<ConnectorValidationException>(() =>
-            copier.CopyAsync("u1", new MediaRef("telegram", "u1", "application/octet-stream")));
+            copier.CopyAsync("u1", new MediaRef("telegram", "u1", "application/octet-stream"), TestContext.Current.CancellationToken));
     }
 }
