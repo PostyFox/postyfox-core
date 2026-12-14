@@ -22,13 +22,16 @@ public class WebhookEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         _factory = factory;
         _client = factory.CreateClient();
 
-        // Seed the signing secret + a trigger bound to the factory's seeded connector.
+        // Seed the signing secret + a trigger bound to the factory's seeded connector. The factory is
+        // shared by every test in the class, so register once: the count asserted below must not
+        // depend on test order.
         using var scope = factory.Services.CreateScope();
         scope.ServiceProvider.GetRequiredService<ISecretsProvider>()
             .SetSecretAsync("trigger-generic-signing", Secret).GetAwaiter().GetResult();
-        scope.ServiceProvider.GetRequiredService<ExternalTriggerService>()
-            .RegisterAsync("dev-user", new TriggerRegistrationRequest("generic", "acme", null, factory.SeededConnectorId, 0))
-            .GetAwaiter().GetResult();
+        var triggers = scope.ServiceProvider.GetRequiredService<ExternalTriggerService>();
+        if (!triggers.ListAsync("dev-user").GetAwaiter().GetResult().Any(t => t.SourceType == "generic" && t.ExternalAccount == "acme"))
+            triggers.RegisterAsync("dev-user", new TriggerRegistrationRequest("generic", "acme", null, factory.SeededConnectorId, 0))
+                .GetAwaiter().GetResult();
     }
 
     private static HttpRequestMessage Signed(string body, string messageId)
