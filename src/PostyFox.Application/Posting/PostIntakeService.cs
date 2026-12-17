@@ -42,8 +42,13 @@ public sealed class PostIntakeService(
     /// <exception cref="ConnectorValidationException">
     /// A target's per-submission options fail its platform's <c>PostOptionsSchema</c>.
     /// </exception>
+    /// <param name="replacing">
+    /// A not-yet-sent post this one replaces (see <see cref="PostEditService"/>): it is deleted, and
+    /// its active follow-ups moved onto the new post, in the same save that creates the new post.
+    /// </param>
     public async Task<CreatePostResponse?> CreateAsync(
-        string userId, CreatePostRequest request, CancellationToken ct = default, Guid? parentPostId = null)
+        string userId, CreatePostRequest request, CancellationToken ct = default, Guid? parentPostId = null,
+        Post? replacing = null)
     {
         if (request.IsDraft) return await SaveDraftAsync(userId, request, ct);
 
@@ -78,6 +83,15 @@ public sealed class PostIntakeService(
             var sequence = await db.Sequences.FirstOrDefaultAsync(s => s.Id == sequenceId && s.UserId == userId, ct)
                 ?? throw new ConnectorValidationException(Messages.SequenceNotFound);
             db.PostFollowUps.AddRange(PostFollowUpService.Build(post.Id, sequence, now));
+        }
+        if (replacing is not null)
+        {
+            var followUps = await db.PostFollowUps
+                .Where(f => f.ParentPostId == replacing.Id && f.Status == FollowUpStatus.Active)
+                .ToListAsync(ct);
+            foreach (var followUp in followUps)
+                followUp.ParentPostId = post.Id;
+            db.Posts.Remove(replacing);
         }
         await db.SaveChangesAsync(ct);
         await PersistPayloadAsync(post, ct);
