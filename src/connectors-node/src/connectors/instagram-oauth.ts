@@ -97,7 +97,11 @@ export class InstagramOAuth2Provider implements OAuthProvider {
     });
     const text = await res.text();
     if (!res.ok) throw new Error(`Instagram token exchange failed (${res.status}): ${text.slice(0, 500)}`);
-    return JSON.parse(text) as ShortLivedTokenResponse;
+    const parsed = JSON.parse(text) as ShortLivedTokenResponse;
+    // user_id arrives as a bare JSON number above 2^53, which JSON.parse rounds to a different id.
+    // Take the digits from the raw text instead.
+    const rawUserId = /"user_id"\s*:\s*"?(\d+)/.exec(text)?.[1];
+    return { ...parsed, user_id: rawUserId ?? String(parsed.user_id) };
   }
 
   /** Exchanges a short-lived token for a long-lived (~60 day) one. */
