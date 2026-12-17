@@ -79,7 +79,7 @@ flowchart TB
 |-----------|---------|----------------|
 | **core-api** | ASP.NET Core (.NET 11) | Identity/API keys, settings, account delegation, terms, admin, service catalogue, connector CRUD + auth/target/OAuth/cookie-pairing ops, media upload + Instagram staging, templates, tag presets, trigger registration. Applies EF migrations + seeds catalogue on boot. |
 | **post-api** | ASP.NET Core (.NET 11) | Post intake, drafts, status/history, cancel/delete, automations; inbound external-trigger webhook callbacks. Publishes pipeline commands. |
-| **posting-worker** | .NET Worker | Consumes `generate`/`deliver` queues; renders + delivers each target; owns retries/backoff/DLQ + status rollup. Hosts the retention, token-refresh, automation and follow-up sweepers. |
+| **posting-worker** | .NET Worker | Consumes `generate`/`deliver` queues; renders + delivers each target; owns retries/backoff/DLQ + status rollup. Hosts the retention, token-refresh, automation, follow-up and comment-poll sweepers. |
 | **connectors-node** | Node 26 / Fastify | Every platform except Discord and Telegram (see section 6) behind an `IConnector`-shaped HTTP contract; internal-token auth; stateless. |
 | PostgreSQL | n/a | System of record. |
 | S3-compatible object store (RustFS) | n/a | Media, post payloads, Telegram MTProto sessions, Instagram staging. |
@@ -149,6 +149,7 @@ erDiagram
     posts ||--o{ posts : "parent of"
     posts ||--o{ post_targets : "fans out to"
     post_targets ||--o{ post_target_automations : schedules
+    post_targets ||--o{ post_target_comments : "commented on by"
     user_connectors ||--o{ post_targets : "delivered via"
 
     users {
@@ -209,6 +210,14 @@ erDiagram
         double DelayHours
         guid ByConnectorId "reposting account, null = own"
         datetime DueAt
+    }
+    post_target_comments {
+        guid Id PK
+        guid PostTargetId FK
+        string ExternalId "unique per target"
+        string AuthorName
+        string Text
+        datetime PostedAt
     }
     sequences {
         guid Id PK
@@ -384,7 +393,8 @@ the connector-ops endpoints never hard-code a platform.
 
 Optional capabilities sit beside `IConnector` and are discovered by type: `IOAuthConnector`,
 `ILimitsConnector`, `IRefreshableConnector` (expiring tokens, renewed by `ConnectorTokenRefreshSweeper`
-and before use), and `IRepostConnector` / `IDeleteConnector` (used by post automations).
+and before use), `IRepostConnector` / `IDeleteConnector` (used by post automations), and
+`ICommentsConnector` (used by the comment poller).
 
 **Cookie pairing (ADR-010).** Scraper-backed login is a one-click hand-off from the PostyFox Connect browser extension. Because the
 extension carries the user's own PostyFox session, it takes two calls and no user input:
@@ -423,7 +433,7 @@ Discord, Telegram) has an equivalent mechanism.
 **Per-instance limits.** Fediverse instances each configure their own caps, so the static per-platform `MaxContentLength` is only a fallback hint. `GET /api/connectors/{id}/limits` reports the connector's real limits (`{ maxContentLength, maxMediaAttachments, supportedMimeTypes, imageSizeLimit, videoSizeLimit }`, sizes in bytes), fetched live from the instance (`getInstance()`) for Fediverse connectors via the optional `ILimitsConnector` capability, falling back to the descriptor value for others. Delivery **enforces** these limits and fails clearly (no silent truncation) if a post exceeds the instance's character count, attachment count, an unsupported media MIME type, or a media file-size cap.
 
 The C# **`HttpConnector`** adapter fulfils `IConnector` for Node-hosted platforms by forwarding to
-connectors-node over HTTP (`POST /connectors/{platform}/{is-authenticated|list-targets|limits|deliver|repost|delete|refresh-token}`
+connectors-node over HTTP (`POST /connectors/{platform}/{is-authenticated|list-targets|limits|deliver|repost|delete|comments|refresh-token}`
 and the OAuth `request-token`/`access-token` pair),
 passing the resolved config + secret in the request body. All internal calls carry a shared
 `X-Internal-Token`. **Media is passed by reference** (`{container, key, contentType, alt}`). The
@@ -556,6 +566,26 @@ the same `RepostNetwork` (`fediverse` for every Fediverse platform, `atproto` fo
 account posts and others boost it. Fediverse reposters look the post up by its delivered URL first
 (`/api/v2/search?resolve=true`, or `ap/show` on Misskey-family instances).
 
+**Comments.** Platforms whose descriptor sets `CommentWatchHours` (Bluesky, every Fediverse
+platform, Studiofed and DeviantArt for 168 hours; Tumblr for 24) have the replies on their delivered
+posts read back into `post_target_comments`. `DeliverTargetHandler` stamps the target's `DeliveredAt`
+and its first `CommentsNextPollAt`, 15 minutes out. The worker's `CommentPollSweeper` (every
+`Pipeline:CommentPollSeconds`, default 300) claims due targets by moving each to its next poll
+(`CommentPollSchedule`: every 15 minutes for 2 hours, 30 to 6 hours, hourly to a day, 2-hourly to 3
+days, then 4-hourly until the watch ends: 82 reads in a week, 34 in Tumblr's day), and publishes them
+grouped by connector, at most `Pipeline:CommentBatchSize` (default 25) per `PollCommentsCommand`. One
+batch is one call to connectors-node, which signs the account in once and reads its posts one after
+another. A 429 ends the batch: `CommentPollHandler` moves the posts not reached back by the
+platform's `retry-after` (or reset header), else 15 minutes. A post the platform reports gone stops
+being watched; any other failure is kept in `CommentsError` for the status page (a connection made
+before Bluesky's `getPostThread` permission or DeviantArt's `browse` scope was asked for has to
+reconnect). Comments are stored once per platform id, as plain text, and are never re-read for edits.
+They cascade with their target. Reads use each platform's documented API only: Bluesky
+`app.bsky.feed.getPostThread`, Mastodon-style `GET /api/v1/statuses/:id/context` via megalodon,
+Studiofed's `comments.list`, DeviantArt `/comments/deviation/{id}` (first 50, five deep), and Tumblr's
+notes in `conversation` mode (first page). Tumblr's notes endpoint is capped at 1,000 calls an hour and
+5,000 a day per consumer key, shared by every user, which is why its watch is a day.
+
 **Threads.** Platforms with `SupportsThreads` (Bluesky, the Fediverse, X) offer a `Thread` post
 option. With it set, a body over the cap is split by the template engine. The cap is the account's live
 limit where the connector reports one (`ILimitsConnector`: a Fediverse instance's own limit), else the
@@ -624,7 +654,7 @@ posts get the same rendering, delivery, retry and status behaviour.
 
 - One durable `direct` exchange (`postyfox`) plus `postyfox.dlx`. No delayed-message plugin: it is
   unmaintained and incompatible with RabbitMQ 4.3+.
-- Queues `generate`, `deliver` and `automation`, each bound by routing key = queue name, each
+- Queues `generate`, `deliver`, `automation` and `comments`, each bound by routing key = queue name, each
   dead-lettering to `postyfox.dlx` → `{queue}.dlq`.
 - Each queue has a `{queue}.retry` holding queue that is never consumed. A delayed re-publish lands
   there with a per-message TTL (AMQP `expiration`) and dead-letters back into the main queue when it

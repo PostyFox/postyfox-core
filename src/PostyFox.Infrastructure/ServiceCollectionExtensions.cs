@@ -143,7 +143,9 @@ public static class ServiceCollectionExtensions
                 SupportsRepost: true,
                 SupportsDelete: true,
                 PostOptionsSchema: BlueskyPostOptionsSchema,
-                RepostNetwork: "atproto"),
+                RepostNetwork: "atproto",
+                // Replies read with getPostThread (needs the rpc scope bluesky-oauth.ts asks for).
+                CommentWatchHours: 168),
             sp.GetRequiredService<IHttpClientFactory>(),
             sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<NodeConnectorsOptions>>(),
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<HttpConnector>>(),
@@ -153,7 +155,10 @@ public static class ServiceCollectionExtensions
             new ConnectorDescriptor("Tumblr", "Tumblr", SupportsTitle: true, SupportsMedia: true, SupportsThreads: false, MaxContentLength: null, SupportsOAuth: true, SupportsTags: true,
                 // Tumblr has no native "reblog your own post" concept worth automating; deleting a
                 // post is a normal API call (tumblr.js deletePost).
-                SupportsDelete: true),
+                SupportsDelete: true,
+                // Replies come from the notes endpoint, whose app-wide cap (5,000 calls a day per
+                // consumer key) every user shares, so Tumblr posts are watched for a day only.
+                CommentWatchHours: 24),
             sp.GetRequiredService<IHttpClientFactory>(),
             sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<NodeConnectorsOptions>>(),
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<HttpConnector>>(),
@@ -386,7 +391,9 @@ public static class ServiceCollectionExtensions
                     SupportsDelete: true,
                     // Any account can boost a status from any instance once its own instance has
                     // looked it up by URL (megalodon.ts).
-                    RepostNetwork: "fediverse"),
+                    RepostNetwork: "fediverse",
+                    // Replies read from the status context (megalodon getStatusContext).
+                    CommentWatchHours: 168),
                 sp.GetRequiredService<IHttpClientFactory>(),
                 sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<NodeConnectorsOptions>>(),
                 sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<HttpConnector>>(),
@@ -457,9 +464,10 @@ public static class ServiceCollectionExtensions
                 SupportsTags: true,
                 // A post is one Sta.sh upload, so there are no text-only posts.
                 RequiresMedia: true,
-                PostOptionsSchema: EmbeddedSchema.Load("deviantart-post-options.schema.json")
+                PostOptionsSchema: EmbeddedSchema.Load("deviantart-post-options.schema.json"),
                 // No SupportsRepost/SupportsDelete: not implemented.
-                ),
+                // Comments read with /comments/deviation (needs the browse scope).
+                CommentWatchHours: 168),
             sp.GetRequiredService<IHttpClientFactory>(),
             sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<NodeConnectorsOptions>>(),
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<HttpConnector>>(),
@@ -549,7 +557,9 @@ public static class ServiceCollectionExtensions
                 // one by its link; a Studiofed account boosts only posts on its own server, by id.
                 SupportsRepost: true,
                 RepostNetwork: "fediverse",
-                RepostsByUrl: false),
+                RepostsByUrl: false,
+                // Comments read with the client's comments.list (read scope).
+                CommentWatchHours: 168),
             sp.GetRequiredService<IHttpClientFactory>(),
             sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<NodeConnectorsOptions>>(),
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<HttpConnector>>(),
@@ -616,12 +626,14 @@ public static class ServiceCollectionExtensions
         services.AddHostedService<RabbitMqSubscriber<GenerateTargetCommand>>();
         services.AddHostedService<RabbitMqSubscriber<DeliverTargetCommand>>();
         services.AddHostedService<RabbitMqSubscriber<ExecuteAutomationCommand>>();
+        services.AddHostedService<RabbitMqSubscriber<PollCommentsCommand>>();
         services.AddHostedService<PostRetentionSweeper>();
         services.AddHostedService<ConnectorTokenRefreshSweeper>();
         services.AddScoped<PostSchedulerService>();
         services.AddHostedService<PostSchedulerSweeper>();
         services.AddHostedService<PostAutomationSweeper>();
         services.AddHostedService<PostFollowUpSweeper>();
+        services.AddHostedService<CommentPollSweeper>();
         return services;
     }
 }

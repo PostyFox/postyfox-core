@@ -251,3 +251,37 @@ test("tumblr passes a video through as video and refuses a second one", async ()
   assert.equal(two.success, false);
   assert.match(two.error ?? "", /at most one uploaded video/);
 });
+
+test("tumblr comments keeps reply notes from the configured blog's post", async () => {
+  let seen: { blog?: string; id?: string } = {};
+  const client = fakeClient({
+    async notes(blog, id) {
+      seen = { blog, id };
+      return {
+        notes: [
+          { type: "reply", timestamp: 1765965600, blog_name: "bob", blog_uuid: "t:bob", blog_url: "https://bob.tumblr.com/", reply_text: "so good" },
+          { type: "reblog", timestamp: 1765965500, blog_name: "carol" },
+        ],
+      };
+    },
+  });
+
+  const result = await buildConnector(client).comments!(ctx, [{ externalId: "789" }]);
+
+  assert.deepEqual(seen, { blog: "myblog", id: "789" });
+  assert.deepEqual(result.posts[0].comments, [
+    { id: "t:bob:1765965600", authorName: "bob", authorUrl: "https://bob.tumblr.com/", text: "so good", postedAt: "2025-12-17T10:00:00.000Z" },
+  ]);
+});
+
+test("tumblr comments stops the batch on tumblr.js's 429", async () => {
+  const client = fakeClient({
+    async notes() {
+      throw new Error("API error: 429 Limit Exceeded");
+    },
+  });
+
+  const result = await buildConnector(client).comments!(ctx, [{ externalId: "1" }, { externalId: "2" }]);
+
+  assert.deepEqual(result, { posts: [], rateLimited: true });
+});

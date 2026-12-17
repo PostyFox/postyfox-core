@@ -86,7 +86,12 @@ public sealed record ServiceDefinitionDto(
     /// <summary>See <see cref="Connectors.ConnectorDescriptor.RepostNetwork"/>.</summary>
     string? RepostNetwork = null,
     /// <summary>See <see cref="Connectors.ConnectorDescriptor.RepostsByUrl"/>.</summary>
-    bool RepostsByUrl = true);
+    bool RepostsByUrl = true,
+    /// <summary>
+    /// How long after delivery comments are read back (see
+    /// <see cref="Connectors.ConnectorDescriptor.CommentWatchHours"/>); null when they aren't.
+    /// </summary>
+    int? CommentWatchHours = null);
 
 public sealed record UserConnectorDto(
     Guid Id, string ServiceDefinitionId, string Platform, string DisplayName, string ConfigJson, bool Enabled,
@@ -348,7 +353,16 @@ public sealed record PostTargetStatusDto(
     /// <summary>The content rating actually stored for this target (see <see cref="Domain.Entities.PostTarget.Rating"/>).</summary>
     ContentRating? Rating = null,
     /// <summary>This target's post-delivery automation rules (issue #323), if any.</summary>
-    IReadOnlyList<PostTargetAutomationDto>? Automations = null);
+    IReadOnlyList<PostTargetAutomationDto>? Automations = null,
+    /// <summary>Comments read back from the platform, oldest first.</summary>
+    IReadOnlyList<PostTargetCommentDto>? Comments = null,
+    /// <summary>When comments are next checked; null when they aren't (or are no longer) watched.</summary>
+    DateTimeOffset? CommentsNextPollAt = null,
+    /// <summary>Why the last comment check failed, if it did.</summary>
+    string? CommentsError = null);
+
+/// <summary>A comment someone left on a delivered target (see <see cref="Domain.Entities.PostTargetComment"/>).</summary>
+public sealed record PostTargetCommentDto(Guid Id, string AuthorName, string? AuthorUrl, string Text, string? Url, DateTimeOffset? PostedAt);
 public sealed record PostStatusDto(Guid PostId, PostRootStatus RootStatus, IReadOnlyList<PostTargetStatusDto> Targets,
     Guid? ParentPostId = null,
     IReadOnlyList<PostFollowUpDto>? FollowUps = null,
@@ -398,7 +412,9 @@ public sealed record PostSummaryDto(
     /// <summary>This post's pending automation rules with when each should run, for the calendar view.</summary>
     IReadOnlyList<PendingAutomationDto>? PendingAutomations = null,
     /// <summary>Nothing of this post has started going out, so it can be edited (replaced).</summary>
-    bool CanEdit = false);
+    bool CanEdit = false,
+    /// <summary>How many comments have been read back across this post's targets.</summary>
+    int CommentCount = 0);
 
 /// <summary>A pending automation rule placed on the calendar.</summary>
 public sealed record PendingAutomationDto(

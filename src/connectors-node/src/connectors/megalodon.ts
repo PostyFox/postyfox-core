@@ -4,12 +4,15 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import generator, { detector } from "megalodon";
+import { collectComments, htmlToText } from "./comments.js";
 import { describeError } from "./errors.js";
 import { mediaStoreFromEnv, type MediaStore } from "../media-store.js";
 import { fetchWithUserAgent } from "../user-agent.js";
 import { normalizeMedia } from "../media/normalize.js";
 import { FEDIVERSE_SPEC, mergeLiveLimits } from "../media/specs.js";
 import type {
+  CommentsPost,
+  CommentsResult,
   Connector,
   ConnectorContext,
   ConnectorLimits,
@@ -83,6 +86,18 @@ export interface MegalodonClientLike {
   resolveStatus?(url: string): Promise<string | undefined>;
   unreblogStatus(id: string): Promise<unknown>;
   deleteStatus(id: string): Promise<unknown>;
+  /** The statuses above and below one; `descendants` are its replies, at any depth. */
+  getStatusContext(id: string): Promise<{ data: { descendants: MegalodonStatus[] } }>;
+}
+
+/** The fields of a megalodon status that comment reading uses. */
+export interface MegalodonStatus {
+  id: string;
+  uri: string;
+  url?: string | null;
+  content: string;
+  created_at: string;
+  account: { acct: string; display_name?: string; url?: string };
 }
 
 export interface MegalodonInstance {
@@ -511,6 +526,31 @@ export class MegalodonConnector implements Connector {
     } catch (err) {
       return { success: false, error: describeError(err) };
     }
+  }
+
+  /** Reads the replies to statuses this connector delivered, leaving out a thread's own parts. */
+  async comments(ctx: ConnectorContext, posts: CommentsPost[]): Promise<CommentsResult> {
+    let client: MegalodonClientLike;
+    try {
+      const { instanceUrl, token, sns } = this.parse(ctx);
+      client = this.clientFactory(sns, instanceUrl, token);
+    } catch (err) {
+      return { posts: [], error: describeError(err) };
+    }
+    return collectComments(posts, async (post) => {
+      const own = new Set(post.externalId.split(","));
+      const { data } = await client.getStatusContext(firstStatusId(post.externalId));
+      return data.descendants
+        .filter((s) => !own.has(String(s.id)))
+        .map((s) => ({
+          id: String(s.id),
+          authorName: s.account.display_name || s.account.acct,
+          authorUrl: s.account.url ?? null,
+          text: htmlToText(s.content ?? ""),
+          url: s.url ?? s.uri,
+          postedAt: s.created_at,
+        }));
+    });
   }
 
   /** Deletes a status this connector previously delivered (issue #323). */

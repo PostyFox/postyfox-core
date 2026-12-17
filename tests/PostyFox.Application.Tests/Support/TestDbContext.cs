@@ -21,6 +21,7 @@ public sealed class TestDbContext(DbContextOptions<TestDbContext> options) : DbC
     public DbSet<Post> Posts => Set<Post>();
     public DbSet<PostTarget> PostTargets => Set<PostTarget>();
     public DbSet<PostTargetAutomation> PostTargetAutomations => Set<PostTargetAutomation>();
+    public DbSet<PostTargetComment> PostTargetComments => Set<PostTargetComment>();
     public DbSet<Sequence> Sequences => Set<Sequence>();
     public DbSet<PostFollowUp> PostFollowUps => Set<PostFollowUp>();
     public DbSet<WebhookDedupe> WebhookDedupes => Set<WebhookDedupe>();
@@ -37,6 +38,7 @@ public sealed class TestDbContext(DbContextOptions<TestDbContext> options) : DbC
         b.Entity<ConnectorCookiePairing>().HasKey(x => x.TokenHash);
         b.Entity<ConnectorDestination>().HasOne(x => x.Connector).WithMany().HasForeignKey(x => x.ConnectorId);
         b.Entity<PostTargetAutomation>().HasOne(x => x.PostTarget).WithMany(x => x.Automations).HasForeignKey(x => x.PostTargetId);
+        b.Entity<PostTargetComment>().HasOne(x => x.PostTarget).WithMany(x => x.Comments).HasForeignKey(x => x.PostTargetId);
         b.Entity<PostFollowUp>().HasOne(x => x.ParentPost).WithMany().HasForeignKey(x => x.ParentPostId);
         b.Entity<AccountMember>().HasKey(x => new { x.OwnerUserId, x.MemberUserId });
         b.Entity<TermsOfService>().HasKey(x => x.Version);

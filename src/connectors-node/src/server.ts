@@ -7,7 +7,7 @@ import {
   type ConnectorRegistry,
 } from "./connectors/index.js";
 import { cookiePairingDiagnostics } from "./diagnostics.js";
-import type { ConnectorContext, Post } from "./types.js";
+import type { CommentsPost, ConnectorContext, Post } from "./types.js";
 
 function safeEqual(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
@@ -169,6 +169,26 @@ function registerRoutes(app: FastifyInstance, registry: ConnectorRegistry): void
         return result;
       } catch (err) {
         request.log.error({ err, platform }, "delete: threw");
+        return reply.code(502).send({ error: err instanceof Error ? err.message : String(err) });
+      }
+    },
+  );
+
+  app.post<{ Params: { platform: string }; Body: { context: ConnectorContext; posts: CommentsPost[] } }>(
+    "/connectors/:platform/comments",
+    async (request, reply) => {
+      const platform = request.params.platform;
+      const connector = resolveConnector(registry, platform);
+      if (!connector) return reply.code(404).send({ error: "unknown platform" });
+      if (!connector.comments) return reply.code(400).send({ error: "comments not supported" });
+      const { context, posts } = request.body;
+      try {
+        const result = await connector.comments(context, posts ?? []);
+        if (result.error) request.log.warn({ platform, error: result.error }, "comments: failed");
+        if (result.rateLimited) request.log.warn({ platform, retryAfterSeconds: result.retryAfterSeconds }, "comments: rate-limited");
+        return result;
+      } catch (err) {
+        request.log.error({ err, platform }, "comments: threw");
         return reply.code(502).send({ error: err instanceof Error ? err.message : String(err) });
       }
     },

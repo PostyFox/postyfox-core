@@ -113,6 +113,45 @@ export interface DeleteResult {
   secretJson?: string;
 }
 
+/** A delivered post to read comments for: what `deliver` returned for it. */
+export interface CommentsPost {
+  externalId: string;
+  externalUrl?: string | null;
+}
+
+/** A comment on a delivered post. `text` is plain text. */
+export interface RemoteComment {
+  id: string;
+  authorName: string;
+  authorUrl?: string | null;
+  text: string;
+  url?: string | null;
+  /** ISO-8601. */
+  postedAt?: string | null;
+}
+
+/** One post's comments. `gone`: the post no longer exists. `error`: this post's read failed. */
+export interface PostCommentsResult {
+  externalId: string;
+  comments: RemoteComment[];
+  gone?: boolean;
+  error?: string;
+}
+
+/**
+ * Comments for a batch of one account's posts, in request order. `rateLimited`: the platform refused
+ * further reads, and the posts not reached are missing from `posts`. `error`: nothing could be read
+ * (the account couldn't sign in, say).
+ */
+export interface CommentsResult {
+  posts: PostCommentsResult[];
+  rateLimited?: boolean;
+  retryAfterSeconds?: number;
+  error?: string;
+  /** As {@link DeliverResult.secretJson}. */
+  secretJson?: string;
+}
+
 /** Contract implemented by every platform connector. */
 export interface Connector {
   isAuthenticated(ctx: ConnectorContext): Promise<IsAuthenticatedResult>;
@@ -133,6 +172,11 @@ export interface Connector {
    * (issue #323's "delete after X hours"). `externalId` is whatever `deliver` returned.
    */
   deleteRemote?(ctx: ConnectorContext, externalId: string): Promise<DeleteResult>;
+  /**
+   * Present when the connector can read the comments (replies) on its own delivered posts. Gets one
+   * account's due posts at once; see `collectComments` for how a batch is read.
+   */
+  comments?(ctx: ConnectorContext, posts: CommentsPost[]): Promise<CommentsResult>;
   /**
    * Present when the connector's access token needs periodic renewal ahead of a hard expiry
    * (Instagram's long-lived token: refreshable once ≥24h old, must be refreshed within 60 days).

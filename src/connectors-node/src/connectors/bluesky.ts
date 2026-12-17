@@ -13,7 +13,10 @@ import { mediaStoreFromEnv, type MediaStore } from "../media-store.js";
 import { fetchWithUserAgent } from "../user-agent.js";
 import { normalizeMedia } from "../media/normalize.js";
 import { BLUESKY_SPEC, limitsFromSpec } from "../media/specs.js";
+import { collectComments, type FetchedComments } from "./comments.js";
 import type {
+  CommentsPost,
+  CommentsResult,
   Connector,
   ConnectorContext,
   ConnectorLimits,
@@ -22,6 +25,7 @@ import type {
   IsAuthenticatedResult,
   ListTargetsResult,
   Post,
+  RemoteComment,
 } from "../types.js";
 
 /** Reference to an uploaded blob as returned by the atproto agent. */
@@ -56,6 +60,14 @@ export interface BlueskyAgentLike {
           repo: string;
           writes: { $type: string; collection: string; rkey: string; value: Record<string, unknown> }[];
         }): Promise<{ data: { results?: { uri?: string; cid?: string }[] } }>;
+      };
+    };
+  };
+  /** The AppView's thread read, proxied by the PDS. Used to read replies. */
+  app?: {
+    bsky: {
+      feed: {
+        getPostThread(params: { uri: string; depth?: number; parentHeight?: number }): Promise<{ data: { thread: unknown } }>;
       };
     };
   };
@@ -409,6 +421,34 @@ export class BlueskyConnector implements Connector {
     return undefined;
   }
 
+  /**
+   * Reads the replies under posts this connector delivered, from anyone but the post's own thread
+   * parts. Needs the getPostThread rpc permission in BLUESKY_OAUTH_SCOPE: an OAuth connection made
+   * before it was added gets a per-post error until the user reconnects.
+   */
+  async comments(ctx: ConnectorContext, posts: CommentsPost[]): Promise<CommentsResult> {
+    let session: OpenedSession | undefined;
+    try {
+      session = await this.open(ctx);
+    } catch (err) {
+      return withSecret({ posts: [], error: describeError(err) }, session);
+    }
+    const feed = session.agent.app?.bsky.feed;
+    if (!feed) return withSecret({ posts: [], error: "Bluesky agent cannot read threads" }, session);
+    const result = await collectComments(posts, async (post) => {
+      const { uri, replies } = decodeRef(post.externalId);
+      try {
+        const { data } = await feed.getPostThread({ uri, depth: THREAD_DEPTH, parentHeight: 0 });
+        return threadReplies(data.thread, new Set([uri, ...replies]));
+      } catch (err) {
+        // The AppView answers a deleted post with 400 NotFound rather than a 404.
+        if ((err as { error?: unknown }).error === "NotFound") return "gone";
+        throw err;
+      }
+    });
+    return withSecret(result, session);
+  }
+
   /** Deletes a record this connector previously delivered (issue #323). */
   async deleteRemote(ctx: ConnectorContext, externalId: string): Promise<DeleteResult> {
     let session: OpenedSession | undefined;
@@ -493,6 +533,47 @@ export class BlueskyConnector implements Connector {
 }
 
 /** Adds a refreshed OAuth secret to a result, so core persists it. */
+/** How far below a post replies are read: enough for a long thread of our own plus replies under it. */
+const THREAD_DEPTH = 20;
+
+interface ThreadNode {
+  $type?: string;
+  post?: {
+    uri: string;
+    author: { handle: string; displayName?: string };
+    record: { text?: string; createdAt?: string };
+    indexedAt?: string;
+  };
+  replies?: ThreadNode[];
+}
+
+/** Every post in a thread view's reply tree except `own` (the post and its thread parts). */
+function threadReplies(thread: unknown, own: Set<string>): FetchedComments {
+  const root = thread as ThreadNode;
+  if (root?.$type === "app.bsky.feed.defs#notFoundPost") return "gone";
+  const found: RemoteComment[] = [];
+  const walk = (node: ThreadNode) => {
+    for (const reply of node.replies ?? []) {
+      const post = reply.post;
+      if (!post) continue; // blocked or not-found replies carry no post
+      if (!own.has(post.uri)) {
+        const profile = `https://bsky.app/profile/${post.author.handle}`;
+        found.push({
+          id: post.uri,
+          authorName: post.author.displayName || post.author.handle,
+          authorUrl: profile,
+          text: post.record.text ?? "",
+          url: `${profile}/post/${post.uri.split("/").pop()}`,
+          postedAt: post.record.createdAt ?? post.indexedAt ?? null,
+        });
+      }
+      walk(reply);
+    }
+  };
+  walk(root);
+  return found;
+}
+
 function withSecret<T extends object>(result: T, session: OpenedSession | undefined): T & { secretJson?: string } {
   const secretJson = session?.updatedSecretJson();
   return secretJson ? { ...result, secretJson } : result;

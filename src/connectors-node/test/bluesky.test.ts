@@ -770,3 +770,86 @@ test("bluesky deleteRemote removes a whole thread, last reply first", async () =
   assert.equal(result.success, true);
   assert.deepEqual(deleted, ["at://b", "at://a", "at://r"]);
 });
+
+const reply = (uri: string, handle: string, text: string, replies: unknown[] = []) => ({
+  $type: "app.bsky.feed.defs#threadViewPost",
+  post: { uri, author: { handle, displayName: handle === "bob.test" ? "Bob" : "" }, record: { text, createdAt: "2026-12-17T10:00:00Z" } },
+  replies,
+});
+
+test("bluesky comments walks the reply tree and leaves out the post's own thread parts", async () => {
+  const root = "at://did:plc:abc/app.bsky.feed.post/root";
+  const part = "at://did:plc:abc/app.bsky.feed.post/part2";
+  const seen: unknown[] = [];
+  const thread = {
+    ...reply(root, "alice.bsky.social", "root"),
+    replies: [
+      reply(part, "alice.bsky.social", "part 2", [reply("at://did:plc:bob/app.bsky.feed.post/r2", "carol.test", "under part 2")]),
+      reply("at://did:plc:bob/app.bsky.feed.post/r1", "bob.test", "nice", [{ $type: "app.bsky.feed.defs#blockedPost" }]),
+    ],
+  };
+  const c = new BlueskyConnector(() =>
+    fakeAgent({
+      app: { bsky: { feed: { async getPostThread(params) { seen.push(params); return { data: { thread } }; } } } },
+    }),
+  );
+
+  const result = await c.comments!(ctx, [{ externalId: JSON.stringify({ uri: root, cid: "c", replies: [part] }) }]);
+
+  assert.deepEqual(seen, [{ uri: root, depth: 20, parentHeight: 0 }]);
+  assert.deepEqual(result.posts[0].comments, [
+    {
+      id: "at://did:plc:bob/app.bsky.feed.post/r2",
+      authorName: "carol.test",
+      authorUrl: "https://bsky.app/profile/carol.test",
+      text: "under part 2",
+      url: "https://bsky.app/profile/carol.test/post/r2",
+      postedAt: "2026-12-17T10:00:00Z",
+    },
+    {
+      id: "at://did:plc:bob/app.bsky.feed.post/r1",
+      authorName: "Bob",
+      authorUrl: "https://bsky.app/profile/bob.test",
+      text: "nice",
+      url: "https://bsky.app/profile/bob.test/post/r1",
+      postedAt: "2026-12-17T10:00:00Z",
+    },
+  ]);
+});
+
+test("bluesky comments marks a deleted post gone", async () => {
+  const c = new BlueskyConnector(() =>
+    fakeAgent({
+      app: { bsky: { feed: { async getPostThread() { throw Object.assign(new Error("Post not found"), { status: 400, error: "NotFound" }); } } } },
+    }),
+  );
+
+  const result = await c.comments!(ctx, [{ externalId: ref }]);
+
+  assert.deepEqual(result.posts, [{ externalId: ref, comments: [], gone: true }]);
+});
+
+test("bluesky comments reports a sign-in failure for the whole batch", async () => {
+  const c = new BlueskyConnector(() =>
+    fakeAgent({
+      async login() {
+        throw new Error("bad password");
+      },
+    }),
+  );
+
+  const result = await c.comments!(ctx, [{ externalId: ref }]);
+
+  assert.deepEqual(result, { posts: [], error: "bad password" });
+});
+
+test("bluesky comments returns refreshed OAuth tokens", async () => {
+  const agent = fakeAgent({ app: { bsky: { feed: { async getPostThread() { return { data: { thread: { replies: [] } } }; } } } } });
+  const oauth = fakeOAuthSessions(agent, "{\"rotated\":true}");
+  const c = new BlueskyConnector(() => agent, fakeMediaStore(Buffer.alloc(0)), undefined, 1, oauth.sessions);
+
+  const result = await c.comments!(oauthCtx, [{ externalId: ref }]);
+
+  assert.equal(result.secretJson, "{\"rotated\":true}");
+  assert.deepEqual(result.posts, [{ externalId: ref, comments: [] }]);
+});

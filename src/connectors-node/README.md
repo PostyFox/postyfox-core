@@ -66,7 +66,7 @@ If `INTERNAL_TOKEN` is not configured, all requests are allowed (dev only).
 `:platform` is one of `BlueSky`, `Tumblr`, `FurAffinity`, `Toyhouse`, `X`, `Kofi`, `Artconomy`,
 `SoFurry`, `DeviantArt`, `Inkbunny`, `LinkedIn`, `Studiofed`, `Instagram`, `Mastodon`, `Pleroma`, `Akkoma`, `Friendica`, `Iceshrimp`,
 `GoToSocial`, `Hometown` or `Pixelfed` (case-insensitive). Unknown platforms return
-`404 { "error": "unknown platform" }`. Optional routes (`limits`, `repost`, `delete`, `refresh-token`,
+`404 { "error": "unknown platform" }`. Optional routes (`limits`, `repost`, `delete`, `comments`, `refresh-token`,
 `oauth/*`) return `400 { "error": "<capability> not supported" }` for a platform that lacks them, and
 a thrown error returns `502 { "error": "..." }`.
 
@@ -171,6 +171,24 @@ delete 200 { "success": true, "error": "string" }
 ```
 
 Repost: Bluesky, Fediverse, Studiofed. Delete: Bluesky, Tumblr, Fediverse, Inkbunny, Studiofed.
+
+### `POST /connectors/:platform/comments`
+
+Body: `{ "context": { ...context object... }, "posts": [{ "externalId": "string", "externalUrl": "string|null" }] }`:
+one account's delivered posts. Read one after another; a 429 stops the batch and the posts not
+reached are left out of `posts`. A post the platform no longer has comes back `gone`. `text` is
+plain text; a thread's own parts are not comments.
+
+```json
+200 {
+  "posts": [{ "externalId": "string", "comments": [{ "id": "string", "authorName": "string", "authorUrl": "string",
+              "text": "string", "url": "string", "postedAt": "ISO-8601" }], "gone": false, "error": "string" }],
+  "rateLimited": false, "retryAfterSeconds": 60, "error": "string", "secretJson": "string"
+}
+```
+
+Bluesky (`getPostThread`), Fediverse (status context), Studiofed (`comments.list`), DeviantArt
+(`/comments/deviation`, needs the `browse` scope) and Tumblr (reply notes).
 
 ### `POST /connectors/:platform/refresh-token`
 

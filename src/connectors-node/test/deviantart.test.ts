@@ -199,7 +199,7 @@ test("deviantart oauth sends PKCE and scopes and exchanges the code with the sto
   assert.equal(url.origin + url.pathname, "https://www.deviantart.com/oauth2/authorize");
   assert.equal(url.searchParams.get("response_type"), "code");
   assert.equal(url.searchParams.get("client_id"), "client-1");
-  assert.equal(url.searchParams.get("scope"), "basic user stash publish");
+  assert.equal(url.searchParams.get("scope"), "basic user stash publish browse");
   assert.equal(url.searchParams.get("state"), start.requestToken);
   assert.equal(url.searchParams.get("code_challenge_method"), "S256");
 
@@ -266,4 +266,36 @@ test("deviantart takes a video only when the post converts it to GIF", async () 
   assert.equal(converting.success, false);
   assert.doesNotMatch(converting.error ?? "", /JPEG, PNG, and GIF/);
   assert.equal(calls.length, 0);
+});
+
+test("deviantart comments reads a deviation's visible comments as text", async () => {
+  const { connector, calls } = connectorWith([
+    [200, {
+      has_more: false, next_offset: null, has_less: false, prev_offset: null,
+      thread: [
+        { commentid: "c1", parentid: null, posted: "2026-12-17T10:00:00-0800", replies: 0, hidden: null, body: "Great <b>work</b>!", user: { username: "bob" } },
+        { commentid: "c2", parentid: null, posted: "2026-12-17T11:00:00-0800", replies: 0, hidden: "hidden_as_spam", body: "spam", user: { username: "spammer" } },
+      ],
+    }],
+  ]);
+
+  const result = await connector.comments!(context, [{ externalId: "DEV-1", externalUrl: "https://www.deviantart.com/me/art/x-1" }]);
+
+  assert.equal(calls[0].url, "https://www.deviantart.com/api/v1/oauth2/comments/deviation/DEV-1?maxdepth=5&limit=50");
+  assert.deepEqual(result.posts[0].comments, [
+    { id: "c1", authorName: "bob", authorUrl: "https://www.deviantart.com/bob", text: "Great work!", postedAt: "2026-12-17T10:00:00-0800" },
+  ]);
+});
+
+test("deviantart comments skips a Sta.sh-only delivery and stops on a 429", async () => {
+  const { connector, calls } = connectorWith([[429, { error: "rate_limit" }]]);
+
+  const result = await connector.comments!(context, [
+    { externalId: "stash-1", externalUrl: null },
+    { externalId: "DEV-1", externalUrl: "https://www.deviantart.com/me/art/x-1" },
+    { externalId: "DEV-2", externalUrl: "https://www.deviantart.com/me/art/x-2" },
+  ]);
+
+  assert.equal(calls.length, 1);
+  assert.deepEqual(result, { posts: [{ externalId: "stash-1", comments: [], gone: true }], rateLimited: true });
 });

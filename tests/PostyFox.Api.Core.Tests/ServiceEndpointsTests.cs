@@ -48,6 +48,10 @@ public class ServiceEndpointsTests(CustomWebApplicationFactory factory) : IClass
         Assert.Null(bluesky.Warning); // an official API, nothing to warn about
         // Bluesky has no click-to-reveal content warning mechanism.
         Assert.False(bluesky.SupportsContentWarning);
+        // Comments are read back for a week where the platform supports it, and not at all elsewhere.
+        foreach (var (id, hours) in new (string, int?)[]
+                 { ("BlueSky", 168), ("Mastodon", 168), ("Studiofed", 168), ("DeviantArt", 168), ("FurAffinity", null) })
+            Assert.Equal(hours, Assert.Single(defs!, d => d.Id == id).CommentWatchHours);
 
         var furAffinity = Assert.Single(defs!, d => d.Id == "FurAffinity");
         Assert.True(furAffinity.SupportsCookiePairing);

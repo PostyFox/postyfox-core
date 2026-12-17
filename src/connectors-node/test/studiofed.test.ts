@@ -378,3 +378,29 @@ test("studiofed refresh rethrows transient failures so the sweeper retries", asy
 
   await assert.rejects(connector.refresh(context()));
 });
+
+test("studiofed comments lists each post's comments as text", async () => {
+  const { calls, impl } = fakeFetch([
+    [200, [{
+      id: "c1", kind: "remote", handle: "bob@example.social", username: null, displayName: "Bob",
+      avatarUrl: null, profileUrl: "https://example.social/@bob", content: "<p>Love the colours</p>",
+      contentWarning: null, url: "https://example.social/@bob/9", createdUtc: "2026-12-17T10:00:00Z",
+    }]],
+    [404, { error: "not_found" }],
+  ]);
+  const connector = new StudiofedConnector({ fetch: impl, mediaStore: mediaStore(Buffer.alloc(0)) });
+
+  const result = await connector.comments!(context(), [{ externalId: "p1" }, { externalId: "p2" }]);
+
+  assert.equal(calls[0].url, "https://photos.example/api/images/p1/comments");
+  assert.deepEqual(result.posts, [
+    {
+      externalId: "p1",
+      comments: [{
+        id: "c1", authorName: "Bob", authorUrl: "https://example.social/@bob", text: "Love the colours",
+        url: "https://example.social/@bob/9", postedAt: "2026-12-17T10:00:00Z",
+      }],
+    },
+    { externalId: "p2", comments: [], gone: true },
+  ]);
+});

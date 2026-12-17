@@ -21,6 +21,7 @@ public sealed class PostStatusService(IAppDbContext db, IClock clock, IOptions<R
     {
         var post = await db.Posts
             .Include(p => p.Targets).ThenInclude(t => t.Automations)
+            .Include(p => p.Targets).ThenInclude(t => t.Comments)
             .FirstOrDefaultAsync(p => p.Id == postId && p.UserId == userId, ct);
         if (post is null) return null;
 
@@ -35,7 +36,13 @@ public sealed class PostStatusService(IAppDbContext db, IClock clock, IOptions<R
                 t.Rating,
                 t.Automations
                     .Select(a => new PostTargetAutomationDto(a.Id, a.Action, a.DelayHours, a.DueAt, a.Status, a.Error, a.ExecutedAt, a.ByConnectorId))
-                    .ToList()))
+                    .ToList(),
+                t.Comments
+                    .OrderBy(c => (c.PostedAt ?? c.FetchedAt).UtcTicks)
+                    .Select(c => new PostTargetCommentDto(c.Id, c.AuthorName, c.AuthorUrl, c.Text, c.Url, c.PostedAt))
+                    .ToList(),
+                t.CommentsNextPollAt,
+                t.CommentsError))
             .ToList();
 
         var followUps = (await db.PostFollowUps.AsNoTracking().Where(f => f.ParentPostId == postId).ToListAsync(ct))
@@ -178,6 +185,7 @@ public sealed class PostStatusService(IAppDbContext db, IClock clock, IOptions<R
                 {
                     t.Platform,
                     t.Status,
+                    CommentCount = t.Comments.Count,
                     PendingAutomations = t.Automations
                         .Where(a => a.Status == AutomationStatus.Pending)
                         .Select(a => new { a.Action, a.DelayHours, a.DueAt })
@@ -210,6 +218,7 @@ public sealed class PostStatusService(IAppDbContext db, IClock clock, IOptions<R
                     a.DueAt is null)))
                 .OrderBy(a => a.DueAt.UtcTicks)
                 .ToList(),
-            PostEditService.CanEdit(p.RootStatus, p.Targets.Select(t => t.Status).ToList()))).ToList();
+            PostEditService.CanEdit(p.RootStatus, p.Targets.Select(t => t.Status).ToList()),
+            p.Targets.Sum(t => t.CommentCount))).ToList();
     }
 }

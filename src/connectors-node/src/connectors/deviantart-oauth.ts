@@ -5,8 +5,9 @@ import { fetchWithUserAgent } from "../user-agent.js";
 // From https://deviantart.readme.io/docs/authentication.
 const AUTHORIZE_URL = "https://www.deviantart.com/oauth2/authorize";
 const TOKEN_URL = "https://www.deviantart.com/oauth2/token";
-// `user` for /user/whoami, `stash` for /stash/submit, `publish` for /stash/publish.
-const SCOPES = "basic user stash publish";
+// `user` for /user/whoami, `stash` for /stash/submit, `publish` for /stash/publish, `browse` for
+// /comments/deviation (the comment poller).
+const SCOPES = "basic user stash publish browse";
 
 export interface DeviantartAppCredentials {
   clientId: string;
