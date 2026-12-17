@@ -274,6 +274,26 @@ test("instagram oauth complete exchanges the code for a long-lived token", async
   assert.ok(secret.ExpiresAt);
 });
 
+test("instagram oauth complete keeps a numeric user_id above 2^53 exact", async () => {
+  const connector = buildConnector();
+  const result = await withFetch(
+    (url) => {
+      if (url.hostname === "api.instagram.com") {
+        return new Response('{"access_token":"short-lived","user_id":29722656814006785}', { status: 200 });
+      }
+      return json({ access_token: "long-lived", expires_in: 5_184_000 });
+    },
+    () =>
+      connector.oauth!.completeAuthorization({
+        requestToken: "state",
+        requestTokenSecret: "https://app/cb",
+        verifier: "auth-code",
+      }),
+  );
+
+  assert.equal(JSON.parse(result.secretJson).IgUserId, "29722656814006785");
+});
+
 test("instagram refresh renews the token and preserves the IG user id", async () => {
   const connector = buildConnector();
   const result = await withFetch(
