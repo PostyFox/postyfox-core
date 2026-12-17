@@ -107,6 +107,12 @@ public sealed class DeliverTargetHandler(
             foreach (var automation in target.Automations)
                 if (automation.Status == AutomationStatus.Pending && automation.DueAt is null)
                     automation.DueAt = deliveredAt.AddHours(automation.DelayHours);
+
+            // Start watching for comments where the platform's can be read (CommentPollSweeper).
+            target.DeliveredAt = deliveredAt;
+            if (result.ExternalId is not null && connector is ICommentsConnector
+                && connector.Describe().CommentWatchHours is { } watchHours)
+                target.CommentsNextPollAt = CommentPollSchedule.Next(deliveredAt, deliveredAt, watchHours);
         }
         else if (result.Retryable && target.Attempts < _options.MaxDeliveryAttempts)
         {

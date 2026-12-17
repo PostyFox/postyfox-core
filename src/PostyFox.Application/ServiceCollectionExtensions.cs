@@ -41,6 +41,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PostEditService>();
         services.AddScoped<PostTargetAutomationService>();
         services.AddScoped<PostFollowUpService>();
+        services.AddScoped<CommentPollService>();
         services.AddScoped<MediaCopier>();
         services.AddScoped<PostPayloadCleaner>();
         services.AddScoped<PostRetentionService>();
@@ -54,6 +55,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IMessageHandler<GenerateTargetCommand>, GenerateTargetHandler>();
         services.AddScoped<IMessageHandler<DeliverTargetCommand>, DeliverTargetHandler>();
         services.AddScoped<IMessageHandler<ExecuteAutomationCommand>, AutomationExecutionHandler>();
+        services.AddScoped<IMessageHandler<PollCommentsCommand>, CommentPollHandler>();
 
         return services;
     }

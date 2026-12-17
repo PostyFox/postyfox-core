@@ -13,12 +13,15 @@ import {
   type Tokens,
   type Visibility,
 } from "@studiofed/client";
+import { collectComments, htmlToText } from "./comments.js";
 import { describeError } from "./errors.js";
 import { mediaStoreFromEnv, type MediaStore } from "../media-store.js";
 import { fetchWithUserAgent } from "../user-agent.js";
 import { normalizeMedia } from "../media/normalize.js";
 import { STUDIOFED_SPEC, limitsFromSpec, mergeLiveLimits } from "../media/specs.js";
 import type {
+  CommentsPost,
+  CommentsResult,
   Connector,
   ConnectorContext,
   ConnectorLimits,
@@ -251,6 +254,26 @@ export class StudiofedConnector implements Connector {
       const rejected = err instanceof StudiofedError && (err.status === 400 || err.code === "insufficient_scope");
       return { success: false, error: describeError(err), ...(rejected ? { retryable: false as const } : {}) };
     }
+  }
+
+  /** Reads the comments on posts this connector delivered (the read scope covers it). */
+  async comments(ctx: ConnectorContext, posts: CommentsPost[]): Promise<CommentsResult> {
+    let client: Studiofed;
+    try {
+      client = this.client(ctx);
+    } catch (err) {
+      return { posts: [], error: describeError(err) };
+    }
+    return collectComments(posts, async (post) =>
+      (await client.comments.list(post.externalId)).map((c) => ({
+        id: c.id,
+        authorName: c.displayName || c.username || c.handle,
+        authorUrl: c.profileUrl,
+        text: htmlToText(c.content ?? ""),
+        url: c.url,
+        postedAt: c.createdUtc,
+      })),
+    );
   }
 
   async deleteRemote(ctx: ConnectorContext, externalId: string): Promise<DeleteResult> {

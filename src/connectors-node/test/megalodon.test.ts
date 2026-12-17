@@ -888,3 +888,50 @@ test("megalodon repost boosts a thread's first post", async () => {
   await build(client).repost!(ctx, "42,43");
   assert.equal(boosted, "42");
 });
+
+const status = (id: string, content: string, account = { acct: "bob@example.social", display_name: "Bob", url: "https://example.social/@bob" }) => ({
+  id,
+  uri: `https://example.social/statuses/${id}`,
+  url: `https://example.social/@bob/${id}`,
+  content,
+  created_at: "2026-12-17T10:00:00.000Z",
+  account,
+});
+
+test("megalodon comments reads a thread's replies as text, leaving out its own parts", async () => {
+  const asked: string[] = [];
+  const client = fakeClient({
+    async getStatusContext(id) {
+      asked.push(id);
+      return {
+        data: {
+          descendants: [
+            status("43", "<p>part two</p>"),
+            status("50", "<p><span class=\"h-card\">@me</span> lovely</p><p>more</p>"),
+            status("51", "hi", { acct: "carol", display_name: "", url: "https://example.social/@carol" }),
+          ],
+        },
+      };
+    },
+  });
+
+  const result = await build(client).comments!(ctx, [{ externalId: "42,43" }]);
+
+  assert.deepEqual(asked, ["42"]);
+  assert.deepEqual(result.posts[0].comments, [
+    { id: "50", authorName: "Bob", authorUrl: "https://example.social/@bob", text: "@me lovely\nmore", url: "https://example.social/@bob/50", postedAt: "2026-12-17T10:00:00.000Z" },
+    { id: "51", authorName: "carol", authorUrl: "https://example.social/@carol", text: "hi", url: "https://example.social/@bob/51", postedAt: "2026-12-17T10:00:00.000Z" },
+  ]);
+});
+
+test("megalodon comments stops the batch when the instance rate-limits", async () => {
+  const client = fakeClient({
+    async getStatusContext() {
+      throw { response: { status: 429, headers: { "retry-after": "60" } } };
+    },
+  });
+
+  const result = await build(client).comments!(ctx, [{ externalId: "1" }, { externalId: "2" }]);
+
+  assert.deepEqual(result, { posts: [], rateLimited: true, retryAfterSeconds: 60 });
+});

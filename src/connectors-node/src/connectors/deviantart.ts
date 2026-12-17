@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { collectComments, htmlToText, HttpStatusError } from "./comments.js";
 import { describeError } from "./errors.js";
 import {
   DeviantartGrantRejectedError,
@@ -12,6 +13,8 @@ import { DEVIANTART_SPEC, limitsFromSpec } from "../media/specs.js";
 import { fetchMedia, withVideoAsGif, type VideoAsGifConfig } from "../media/video-as-gif.js";
 import { mediaBlob } from "../media/blob.js";
 import type {
+  CommentsPost,
+  CommentsResult,
   Connector,
   ConnectorContext,
   ConnectorLimits,
@@ -130,6 +133,36 @@ export class DeviantartConnector implements Connector {
     }
   }
 
+  /**
+   * Reads the comments on deviations this connector published: the first page (50) with replies five
+   * deep. Needs the `browse` scope, so a connection made before it was asked for must reconnect. A
+   * Sta.sh-only delivery has no deviation, and so no comments.
+   */
+  async comments(ctx: ConnectorContext, posts: CommentsPost[]): Promise<CommentsResult> {
+    let secret: DeviantartSecret;
+    try {
+      secret = parseSecret(ctx);
+    } catch (err) {
+      return { posts: [], error: describeError(err) };
+    }
+    return collectComments(posts, async (post) => {
+      if (!post.externalUrl) return "gone";
+      const { thread } = await this.api<{ thread?: DeviantartComment[] }>(
+        secret,
+        `/comments/deviation/${encodeURIComponent(post.externalId)}?maxdepth=5&limit=50`,
+      );
+      return (thread ?? [])
+        .filter((c) => !c.hidden)
+        .map((c) => ({
+          id: c.commentid,
+          authorName: c.user?.username ?? "",
+          authorUrl: c.user?.username ? `https://www.deviantart.com/${encodeURIComponent(c.user.username)}` : null,
+          text: htmlToText(c.body ?? ""),
+          postedAt: c.posted,
+        }));
+    });
+  }
+
   /** Renews the access token (see core's refresh-before-use and token-refresh sweeper). Null means reconnect. */
   async refresh(ctx: ConnectorContext): Promise<{ secretJson: string } | null> {
     if (ctx.secretJson === null) return null;
@@ -156,7 +189,8 @@ export class DeviantartConnector implements Connector {
     });
     const text = await res.text();
     if (res.status === 401) throw new Error("DeviantArt rejected the access token; reconnect the account");
-    if (!res.ok) throw new Error(`DeviantArt ${path} failed with HTTP ${res.status}${describeApiError(text)}`);
+    if (!res.ok)
+      throw new HttpStatusError(`DeviantArt ${path} failed with HTTP ${res.status}${describeApiError(text)}`, res.status, res.headers);
     return (text ? JSON.parse(text) : {}) as T;
   }
 
@@ -197,6 +231,15 @@ function validate(post: Post, config: DeviantartConfig) {
   if (config.AiGenerated) aiFlags.push(["is_ai_generated", config.AiGenerated === "true" ? "1" : "0"]);
 
   return { media, title: post.title?.trim() ?? "", tags, galleryIds, aiFlags, matureLevel: MATURE_LEVELS[post.rating] };
+}
+
+/** A comment as /comments/deviation returns it (deviantart.readme.io, comments_deviation). */
+interface DeviantartComment {
+  commentid: string;
+  posted?: string;
+  hidden?: string | null;
+  body?: string;
+  user?: { username?: string };
 }
 
 function parseSecret(ctx: ConnectorContext): DeviantartSecret {

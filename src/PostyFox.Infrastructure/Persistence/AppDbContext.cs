@@ -20,6 +20,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Post> Posts => Set<Post>();
     public DbSet<PostTarget> PostTargets => Set<PostTarget>();
     public DbSet<PostTargetAutomation> PostTargetAutomations => Set<PostTargetAutomation>();
+    public DbSet<PostTargetComment> PostTargetComments => Set<PostTargetComment>();
     public DbSet<Sequence> Sequences => Set<Sequence>();
     public DbSet<PostFollowUp> PostFollowUps => Set<PostFollowUp>();
     public DbSet<WebhookDedupe> WebhookDedupes => Set<WebhookDedupe>();
@@ -140,6 +141,21 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
             e.Property(x => x.Rating).HasConversion<string>().HasMaxLength(32);
             e.Property(x => x.OptionsJson).HasDefaultValue("{}");
+            e.HasIndex(x => x.CommentsNextPollAt);
+            e.Property(x => x.CommentsError).HasMaxLength(1000);
+        });
+
+        b.Entity<PostTargetComment>(e =>
+        {
+            e.ToTable("post_target_comments");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.PostTargetId, x.ExternalId }).IsUnique();
+            e.Property(x => x.ExternalId).HasMaxLength(512);
+            e.Property(x => x.AuthorName).HasMaxLength(256);
+            e.Property(x => x.AuthorUrl).HasMaxLength(2048);
+            e.Property(x => x.Url).HasMaxLength(2048);
+            e.HasOne(x => x.PostTarget).WithMany(x => x.Comments)
+                .HasForeignKey(x => x.PostTargetId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<PostTargetAutomation>(e =>

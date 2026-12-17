@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261215204851_CancelAutomationsOnFailedTargets";
+    public override string LastMigrationId => "20261217144116_AddCommentPolling";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -404,10 +404,20 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("Attempts")
                     .HasColumnType("integer");
 
+                b.Property<string>("CommentsError")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<DateTimeOffset?>("CommentsNextPollAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<Guid?>("ConnectorId")
                     .HasColumnType("uuid");
 
                 b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("DeliveredAt")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<string>("Error")
@@ -461,6 +471,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("CommentsNextPollAt");
+
                 b.HasIndex("PostId");
 
                 b.ToTable("post_targets");
@@ -513,6 +525,51 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("PostTargetId");
 
                 b.ToTable("post_target_automations");
+            });
+
+        modelBuilder.Entity("PostyFox.Domain.Entities.PostTargetComment", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("AuthorName")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)");
+
+                b.Property<string>("AuthorUrl")
+                    .HasMaxLength(2048)
+                    .HasColumnType("character varying(2048)");
+
+                b.Property<string>("ExternalId")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)");
+
+                b.Property<DateTimeOffset>("FetchedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("PostTargetId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("PostedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Url")
+                    .HasMaxLength(2048)
+                    .HasColumnType("character varying(2048)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PostTargetId", "ExternalId")
+                    .IsUnique();
+
+                b.ToTable("post_target_comments");
             });
 
         modelBuilder.Entity("PostyFox.Domain.Entities.Sequence", b =>
@@ -867,6 +924,17 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("PostTarget");
             });
 
+        modelBuilder.Entity("PostyFox.Domain.Entities.PostTargetComment", b =>
+            {
+                b.HasOne("PostyFox.Domain.Entities.PostTarget", "PostTarget")
+                    .WithMany("Comments")
+                    .HasForeignKey("PostTargetId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("PostTarget");
+            });
+
         modelBuilder.Entity("PostyFox.Domain.Entities.UserConnector", b =>
             {
                 b.HasOne("PostyFox.Domain.Entities.ServiceDefinition", "ServiceDefinition")
@@ -886,6 +954,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("PostyFox.Domain.Entities.PostTarget", b =>
             {
                 b.Navigation("Automations");
+
+                b.Navigation("Comments");
             });
 #pragma warning restore 612, 618
     }

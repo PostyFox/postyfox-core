@@ -22,7 +22,7 @@ public sealed class HttpConnector(
     IHttpClientFactory httpFactory,
     IOptions<NodeConnectorsOptions> options,
     ILogger<HttpConnector> logger,
-    IServiceScopeFactory? scopeFactory = null) : IConnector, IOAuthConnector, IOAuthClientDocuments, ILimitsConnector, IRepostConnector, IDeleteConnector, IRefreshableConnector
+    IServiceScopeFactory? scopeFactory = null) : IConnector, IOAuthConnector, IOAuthClientDocuments, ILimitsConnector, IRepostConnector, IDeleteConnector, IRefreshableConnector, ICommentsConnector
 {
     private readonly NodeConnectorsOptions _opts = options.Value;
 
@@ -182,6 +182,38 @@ public sealed class HttpConnector(
         await PersistRefreshedSecretAsync(context, res.Value, ct);
         return res.Value.TryGetProperty("success", out var s) && s.GetBoolean();
     }
+
+    /// <summary>
+    /// Reads the comments on a batch of this account's delivered posts. Wired unconditionally like
+    /// <see cref="RepostAsync"/>; the descriptor's <see cref="ConnectorDescriptor.CommentWatchHours"/>
+    /// decides whether it is ever called.
+    /// </summary>
+    public async Task<CommentsBatchResult> FetchCommentsAsync(ConnectorContext context, IReadOnlyList<CommentsRequest> posts, CancellationToken ct = default)
+    {
+        var payload = new
+        {
+            context = await CtxAsync(context, ct),
+            posts = posts.Select(p => new { externalId = p.ExternalId, externalUrl = p.ExternalUrl })
+        };
+        var res = await PostAsync("comments", payload, ct);
+        if (res is null) return new CommentsBatchResult([], Error: "connectors-node unavailable");
+        await PersistRefreshedSecretAsync(context, res.Value, ct);
+        var body = res.Value.Deserialize<NodeCommentsResponse>(Json.Options);
+        if (body is null) return new CommentsBatchResult([], Error: "connectors-node returned no comments result");
+        return new CommentsBatchResult(
+            (body.Posts ?? []).Select(p => new PostComments(
+                p.ExternalId,
+                (p.Comments ?? []).Select(c => new RemoteComment(c.Id, c.AuthorName ?? "", c.AuthorUrl, c.Text ?? "", c.Url, c.PostedAt)).ToList(),
+                p.Gone,
+                p.Error)).ToList(),
+            body.RateLimited,
+            body.RetryAfterSeconds is > 0 and var s ? TimeSpan.FromSeconds(s) : null,
+            body.Error);
+    }
+
+    private sealed record NodeCommentsResponse(List<NodePostComments>? Posts, bool RateLimited, double? RetryAfterSeconds, string? Error);
+    private sealed record NodePostComments(string ExternalId, List<NodeComment>? Comments, bool Gone, string? Error);
+    private sealed record NodeComment(string Id, string? AuthorName, string? AuthorUrl, string? Text, string? Url, DateTimeOffset? PostedAt);
 
     /// <summary>
     /// Refreshes the connector's stored token ahead of expiry (see <see cref="IRefreshableConnector"/>),

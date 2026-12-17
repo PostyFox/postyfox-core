@@ -189,6 +189,43 @@ public class HttpConnectorTests
     }
 
     [Fact]
+    public async Task Comments_posts_the_batch_and_maps_each_post_and_the_rate_limit()
+    {
+        var handler = new StubHttpHandler(HttpStatusCode.OK, """
+            {"posts":[
+              {"externalId":"a","comments":[{"id":"c1","authorName":"Bob","authorUrl":"https://x/bob","text":"hi","url":"https://x/c1","postedAt":"2026-12-17T10:00:00Z"}]},
+              {"externalId":"b","comments":[],"gone":true},
+              {"externalId":"c","comments":[],"error":"forbidden"}
+            ],"rateLimited":true,"retryAfterSeconds":90}
+            """);
+
+        var result = await New(handler).FetchCommentsAsync(Ctx(),
+            [new CommentsRequest("a", "https://x/a"), new CommentsRequest("b", null), new CommentsRequest("c", null), new CommentsRequest("d", null)],
+            TestContext.Current.CancellationToken);
+
+        Assert.EndsWith("/connectors/BlueSky/comments", handler.LastRequest!.RequestUri!.ToString());
+        Assert.Contains("\"posts\":[{\"externalId\":\"a\",\"externalUrl\":\"https://x/a\"}", handler.LastBody);
+        Assert.True(result.RateLimited);
+        Assert.Equal(TimeSpan.FromSeconds(90), result.RetryAfter);
+        Assert.Equal(3, result.Posts.Count);
+        Assert.Equal(new RemoteComment("c1", "Bob", "https://x/bob", "hi", "https://x/c1", new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero)),
+            Assert.Single(result.Posts[0].Comments));
+        Assert.True(result.Posts[1].Gone);
+        Assert.Equal("forbidden", result.Posts[2].Error);
+    }
+
+    [Fact]
+    public async Task Comments_reports_an_unreachable_node_service_as_a_batch_error()
+    {
+        var handler = new StubHttpHandler(HttpStatusCode.BadGateway, "{\"error\":\"boom\"}");
+
+        var result = await New(handler).FetchCommentsAsync(Ctx(), [new CommentsRequest("a", null)], TestContext.Current.CancellationToken);
+
+        Assert.Equal("connectors-node unavailable", result.Error);
+        Assert.Empty(result.Posts);
+    }
+
+    [Fact]
     public async Task Delete_success_posts_to_the_delete_route()
     {
         var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"success\":true}");

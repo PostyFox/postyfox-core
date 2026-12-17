@@ -291,3 +291,41 @@ test("429 once the per-client rate limit is exceeded", async () => {
   assert.equal(health.statusCode, 200);
   await app.close();
 });
+
+test("POST /comments hands the batch to the connector and returns its result", async () => {
+  let seen: unknown;
+  const commenting: Connector = {
+    ...stubConnector,
+    async comments(_ctx, posts) {
+      seen = posts;
+      return { posts: [{ externalId: "1", comments: [] }], rateLimited: true, retryAfterSeconds: 30 };
+    },
+  };
+  const app = buildServer({ internalToken: "secret", registry: new Map([["mastodon", commenting]]) });
+  const res = await app.inject({
+    method: "POST",
+    url: "/connectors/mastodon/comments",
+    headers: { "x-internal-token": "secret" },
+    payload: {
+      context: { connectorId: "c", userId: "u", configJson: "{}", secretJson: null, targetId: null },
+      posts: [{ externalId: "1", externalUrl: null }, { externalId: "2" }],
+    },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(seen, [{ externalId: "1", externalUrl: null }, { externalId: "2" }]);
+  assert.deepEqual(res.json(), { posts: [{ externalId: "1", comments: [] }], rateLimited: true, retryAfterSeconds: 30 });
+  await app.close();
+});
+
+test("POST /comments returns 400 when the connector can't read comments", async () => {
+  const app = buildServer({ internalToken: "secret", registry: registryWith("bluesky") });
+  const res = await app.inject({
+    method: "POST",
+    url: "/connectors/bluesky/comments",
+    headers: { "x-internal-token": "secret" },
+    payload: { context: { connectorId: "c", userId: "u", configJson: "{}", secretJson: null, targetId: null }, posts: [] },
+  });
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(res.json(), { error: "comments not supported" });
+  await app.close();
+});

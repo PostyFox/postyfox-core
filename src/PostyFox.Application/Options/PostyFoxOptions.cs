@@ -29,4 +29,14 @@ public sealed class PipelineOptions
 
     /// <summary>Max due automation rules claimed and enqueued per sweeper pass (bounds a single poll tick).</summary>
     public int AutomationBatchSize { get; set; } = 200;
+
+    /// <summary>
+    /// How often the comment sweeper looks for targets due a comment poll (see
+    /// <c>CommentPollService</c>). A coarse tick lets more of one account's targets fall due together,
+    /// so they share one sign-in and one batch.
+    /// </summary>
+    public int CommentPollSeconds { get; set; } = 300;
+
+    /// <summary>Most targets of one connector polled in one batch (one queue message).</summary>
+    public int CommentBatchSize { get; set; } = 25;
 }

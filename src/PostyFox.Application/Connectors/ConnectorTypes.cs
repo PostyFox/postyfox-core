@@ -139,7 +139,12 @@ public sealed record ConnectorDescriptor(
     /// any public link on its <see cref="RepostNetwork"/> (Studiofed boosts only posts its server holds).
     /// Such a connector is offered as a reposter only for targets on the same platform.
     /// </summary>
-    bool RepostsByUrl = true)
+    bool RepostsByUrl = true,
+    /// <summary>
+    /// How many hours after delivery the comment poller keeps reading comments on this platform's
+    /// posts (see <see cref="ICommentsConnector"/>). Null when it doesn't read them.
+    /// </summary>
+    int? CommentWatchHours = null)
 {
     /// <summary>True when authentication is handed off from PostyFox Connect browser clients.</summary>
     public bool SupportsCookiePairing => CookiePairing is not null;
@@ -171,6 +176,40 @@ public interface IDeleteConnector
 {
     Task<bool> DeleteRemoteAsync(ConnectorContext context, string externalId, CancellationToken ct = default);
 }
+
+/// <summary>
+/// Optional capability for connectors that can read the comments on their own delivered posts (see
+/// <see cref="ConnectorDescriptor.CommentWatchHours"/>). Takes every due post of one account at once,
+/// so the account is signed in once and a rate limit stops the rest of the batch.
+/// </summary>
+public interface ICommentsConnector
+{
+    Task<CommentsBatchResult> FetchCommentsAsync(ConnectorContext context, IReadOnlyList<CommentsRequest> posts, CancellationToken ct = default);
+}
+
+/// <summary>One delivered post to read comments for: its stored external id and link.</summary>
+public sealed record CommentsRequest(string ExternalId, string? ExternalUrl);
+
+/// <summary>A comment as a connector reports it. <see cref="Text"/> is plain text.</summary>
+public sealed record RemoteComment(string Id, string AuthorName, string? AuthorUrl, string Text, string? Url, DateTimeOffset? PostedAt);
+
+/// <summary>
+/// The comments for one requested post. <see cref="Gone"/>: the post no longer exists, so stop
+/// watching it. <see cref="Error"/>: this read failed; the next poll tries again.
+/// </summary>
+public sealed record PostComments(string ExternalId, IReadOnlyList<RemoteComment> Comments, bool Gone = false, string? Error = null);
+
+/// <summary>
+/// Results for the posts the connector reached, in request order. When the platform rate-limited the
+/// account, <see cref="RateLimited"/> is set and the posts it didn't reach are missing from
+/// <see cref="Posts"/>; <see cref="RetryAfter"/> is the platform's own wait, when it gave one.
+/// <see cref="Error"/> fails the whole batch (no posts read).
+/// </summary>
+public sealed record CommentsBatchResult(
+    IReadOnlyList<PostComments> Posts,
+    bool RateLimited = false,
+    TimeSpan? RetryAfter = null,
+    string? Error = null);
 
 /// <summary>
 /// Optional capability for connectors whose access token needs periodic renewal ahead of a hard

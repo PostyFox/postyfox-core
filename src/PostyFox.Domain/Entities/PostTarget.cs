@@ -60,7 +60,23 @@ public class PostTarget
     /// </summary>
     public DateTimeOffset? GenerationEnqueuedAt { get; set; }
 
+    /// <summary>When the target delivered. The comment poller's schedule counts from here.</summary>
+    public DateTimeOffset? DeliveredAt { get; set; }
+
+    /// <summary>
+    /// When the comment poller next reads this target's comments. Set at delivery on platforms whose
+    /// descriptor has a <c>CommentWatchHours</c>, advanced each poll on a lengthening interval, and
+    /// cleared once the watch ends or the post is gone.
+    /// </summary>
+    public DateTimeOffset? CommentsNextPollAt { get; set; }
+
+    /// <summary>Why the last comment poll failed (a missing permission, say); null after a good poll.</summary>
+    public string? CommentsError { get; set; }
+
     public Post? Post { get; set; }
+
+    /// <summary>Comments read back from the platform. See <see cref="PostTargetComment"/>.</summary>
+    public List<PostTargetComment> Comments { get; set; } = new();
 
     /// <summary>Post-delivery automation rules requested for this target (issue #323). See <see cref="PostTargetAutomation"/>.</summary>
     public List<PostTargetAutomation> Automations { get; set; } = new();

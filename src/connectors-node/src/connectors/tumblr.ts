@@ -3,11 +3,14 @@ import { createReadStream } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { collectComments } from "./comments.js";
 import { describeError } from "./errors.js";
 import { mediaStoreFromEnv, type MediaStore } from "../media-store.js";
 import { normalizeMedia } from "../media/normalize.js";
 import { TUMBLR_SPEC, limitsFromSpec } from "../media/specs.js";
 import type {
+  CommentsPost,
+  CommentsResult,
   Connector,
   ConnectorContext,
   ConnectorLimits,
@@ -56,6 +59,21 @@ export interface TumblrClientLike {
     params: { title?: string; body: string; tags?: string[]; media: TumblrMedia[] },
   ): Promise<TumblrPostResult>;
   deletePost(blogIdentifier: string, postId: string): Promise<unknown>;
+  /** A post's replies and commented reblogs, newest first (the notes endpoint's "conversation" mode). */
+  notes(blogIdentifier: string, postId: string): Promise<{ notes?: TumblrNote[] }>;
+}
+
+/**
+ * A note as the notes endpoint returns it. Tumblr's docs show only like and reblog notes; the reply
+ * fields here (`type: "reply"`, `reply_text`) follow the notifications endpoint's naming.
+ */
+export interface TumblrNote {
+  type?: string;
+  timestamp?: number;
+  blog_name?: string;
+  blog_uuid?: string;
+  blog_url?: string;
+  reply_text?: string;
 }
 
 /** OAuth1 credentials that tumblr.js expects. */
@@ -105,6 +123,7 @@ const defaultClientFactory: TumblrClientFactory = (creds) => {
     createLegacyPost(blog: string, params: Record<string, unknown>): Promise<Record<string, unknown>>;
     createPost(blog: string, params: Record<string, unknown>): Promise<Record<string, unknown>>;
     deletePost(blog: string, postId: string): Promise<unknown>;
+    getRequest(apiPath: string, params: Record<string, unknown>): Promise<{ notes?: TumblrNote[] }>;
   };
 
   return {
@@ -117,6 +136,8 @@ const defaultClientFactory: TumblrClientFactory = (creds) => {
         tags: params.tags?.join(","),
       }) as Promise<TumblrPostResult>,
     deletePost: (blogIdentifier, postId) => client.deletePost(blogIdentifier, postId),
+    notes: (blogIdentifier, postId) =>
+      client.getRequest(`/v2/blog/${encodeURIComponent(blogIdentifier)}/notes`, { id: postId, mode: "conversation" }),
     createPhotoPost: async (blogIdentifier, params) => {
       // tumblr.js NPF media upload requires fs.ReadStream sources, so decoded
       // bytes are staged to a short-lived temp directory that is always cleaned
@@ -286,6 +307,34 @@ export class TumblrConnector implements Connector {
     } catch (err) {
       return { success: false, error: describeError(err) };
     }
+  }
+
+  /**
+   * Reads the replies on posts this connector delivered. Only the first page of notes is read; as
+   * they come newest first, a poll still sees every reply made since the last.
+   */
+  async comments(ctx: ConnectorContext, posts: CommentsPost[]): Promise<CommentsResult> {
+    let client: TumblrClientLike;
+    let username: string;
+    try {
+      const parsed = this.parseCredentials(ctx);
+      username = parsed.username;
+      client = this.clientFactory(parsed.creds);
+    } catch (err) {
+      return { posts: [], error: describeError(err) };
+    }
+    return collectComments(posts, async (post) =>
+      ((await client.notes(username, post.externalId)).notes ?? [])
+        .filter((n) => n.type === "reply" && n.reply_text && n.timestamp)
+        .map((n) => ({
+          // Notes carry no id of their own: the replying blog and the moment identify one.
+          id: `${n.blog_uuid ?? n.blog_name}:${n.timestamp}`,
+          authorName: n.blog_name ?? "",
+          authorUrl: n.blog_url ?? null,
+          text: n.reply_text ?? "",
+          postedAt: new Date(n.timestamp! * 1000).toISOString(),
+        })),
+    );
   }
 
   /** Deletes a post this connector previously delivered (issue #323). */

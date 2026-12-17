@@ -11,7 +11,7 @@ import type { OAuthCompleteResult, OAuthProvider, OAuthStartResult } from "../ty
 
 /**
  * Least-privilege atproto permissions for what the Bluesky connector does: create/delete posts,
- * repost (deleting an earlier repost so it can be repeated), gate replies and quotes, upload images and video. Video goes through Bluesky's video
+ * repost (deleting an earlier repost so it can be repeated), gate replies and quotes, read replies, upload images and video. Video goes through Bluesky's video
  * service, which needs a service-auth token for the account's PDS (any PDS, hence `aud=*`).
  */
 export const BLUESKY_OAUTH_SCOPE = [
@@ -23,6 +23,8 @@ export const BLUESKY_OAUTH_SCOPE = [
   "blob:image/*",
   "blob:video/*",
   "rpc:com.atproto.repo.uploadBlob?aud=*",
+  // Reading replies for the comment poller, proxied by the PDS to the AppView.
+  "rpc:app.bsky.feed.getPostThread?aud=*",
 ].join(" ");
 
 const CALLBACK_PATH = "/api/connectors/oauth/callback";

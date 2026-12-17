@@ -48,6 +48,17 @@ public sealed class ExecuteAutomationCommand : ITraceableMessage
     public Guid AutomationId { get; set; }
 }
 
+/// <summary>
+/// Reads the comments on a batch of one connector's delivered targets. Published by
+/// <c>CommentPollSweeper</c> as targets come due on their polling schedule.
+/// </summary>
+[Queue("comments")]
+public sealed class PollCommentsCommand
+{
+    public Guid ConnectorId { get; set; }
+    public List<Guid> TargetIds { get; set; } = new();
+}
+
 public static class QueueNames
 {
     public static string For<T>() =>
