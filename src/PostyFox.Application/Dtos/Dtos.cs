@@ -352,7 +352,9 @@ public sealed record PostTargetStatusDto(
 public sealed record PostStatusDto(Guid PostId, PostRootStatus RootStatus, IReadOnlyList<PostTargetStatusDto> Targets,
     Guid? ParentPostId = null,
     IReadOnlyList<PostFollowUpDto>? FollowUps = null,
-    string? Title = null);
+    string? Title = null,
+    /// <summary>Nothing of this post has started going out, so it can be edited (replaced).</summary>
+    bool CanEdit = false);
 
 /// <summary>The user-authored content of a post, shaped to re-seed the compose form ("post again").</summary>
 public sealed record PostContentDto(
@@ -394,7 +396,9 @@ public sealed record PostSummaryDto(
     /// <summary>How many of this post's automation rules (issue #323) are still pending, for a small "reposts/deletes in Xh" indicator.</summary>
     int PendingAutomationCount = 0,
     /// <summary>This post's pending automation rules with when each should run, for the calendar view.</summary>
-    IReadOnlyList<PendingAutomationDto>? PendingAutomations = null);
+    IReadOnlyList<PendingAutomationDto>? PendingAutomations = null,
+    /// <summary>Nothing of this post has started going out, so it can be edited (replaced).</summary>
+    bool CanEdit = false);
 
 /// <summary>A pending automation rule placed on the calendar.</summary>
 public sealed record PendingAutomationDto(

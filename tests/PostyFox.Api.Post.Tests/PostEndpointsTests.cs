@@ -135,6 +135,47 @@ public class PostEndpointsTests(CustomWebApplicationFactory factory) : IClassFix
     }
 
     [Fact]
+    public async Task Scheduled_post_can_be_replaced_with_an_edited_version()
+    {
+        var postAt = DateTimeOffset.UtcNow.AddDays(1);
+        var created = await (await _client.PostAsJsonAsync("/api/posts",
+            new { targets = new[] { factory.SeededConnectorId }, title = "Before edit", postAt },
+            cancellationToken: TestContext.Current.CancellationToken))
+            .Content.ReadFromJsonAsync<CreatePostResponse>(cancellationToken: TestContext.Current.CancellationToken);
+
+        var list = await _client.GetFromJsonAsync<List<PostSummaryDto>>("/api/posts", cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(list!.Single(p => p.PostId == created!.PostId).CanEdit);
+        var before = await _client.GetFromJsonAsync<PostStatusDto>($"/api/posts/{created!.PostId}", cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(before!.CanEdit);
+
+        var replace = await _client.PostAsJsonAsync($"/api/posts/{created!.PostId}/replace",
+            new { targets = new[] { factory.SeededConnectorId }, title = "After edit", postAt },
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Accepted, replace.StatusCode);
+        var replaced = await replace.Content.ReadFromJsonAsync<CreatePostResponse>(cancellationToken: TestContext.Current.CancellationToken);
+
+        var original = await _client.GetAsync($"/api/posts/{created.PostId}", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, original.StatusCode);
+        var status = await _client.GetFromJsonAsync<PostStatusDto>($"/api/posts/{replaced!.PostId}", cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("After edit", status!.Title);
+    }
+
+    [Fact]
+    public async Task Replacing_a_draft_conflicts()
+    {
+        var draft = await (await _client.PostAsJsonAsync("/api/posts",
+            new { targets = new[] { factory.SeededConnectorId }, title = "Draft", isDraft = true },
+            cancellationToken: TestContext.Current.CancellationToken))
+            .Content.ReadFromJsonAsync<CreatePostResponse>(cancellationToken: TestContext.Current.CancellationToken);
+
+        var replace = await _client.PostAsJsonAsync($"/api/posts/{draft!.PostId}/replace",
+            new { targets = new[] { factory.SeededConnectorId }, title = "x" },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Conflict, replace.StatusCode);
+    }
+
+    [Fact]
     public async Task Updating_or_publishing_an_already_published_post_conflicts()
     {
         var body = new { targets = new[] { factory.SeededConnectorId }, title = "Already sent" };

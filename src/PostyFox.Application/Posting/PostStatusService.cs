@@ -44,7 +44,8 @@ public sealed class PostStatusService(IAppDbContext db, IClock clock, IOptions<R
                 f.Id, Json.Deserialize<SequenceStep>(f.StepJson)!, f.Status, f.NextRunAt, f.RunCount, f.LastPostId, f.Error))
             .ToList();
 
-        return new PostStatusDto(post.Id, post.RootStatus, targets, post.ParentPostId, followUps, post.Title);
+        return new PostStatusDto(post.Id, post.RootStatus, targets, post.ParentPostId, followUps, post.Title,
+            PostEditService.CanEdit(post.RootStatus, post.Targets.Select(t => t.Status).ToList()));
     }
 
     /// <summary>
@@ -208,6 +209,7 @@ public sealed class PostStatusService(IAppDbContext db, IClock clock, IOptions<R
                     a.DueAt ?? (p.PostAt ?? p.CreatedAt).AddHours(a.DelayHours),
                     a.DueAt is null)))
                 .OrderBy(a => a.DueAt.UtcTicks)
-                .ToList())).ToList();
+                .ToList(),
+            PostEditService.CanEdit(p.RootStatus, p.Targets.Select(t => t.Status).ToList()))).ToList();
     }
 }

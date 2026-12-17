@@ -137,6 +137,31 @@ public static class PostEndpoints
         .ProducesProblem(StatusCodes.Status409Conflict)
         .Produces(StatusCodes.Status404NotFound);
 
+        group.MapPost("{id:guid}/replace", async (Guid id, CreatePostRequest body, ClaimsPrincipal user, PostEditService svc, CancellationToken ct) =>
+        {
+            try
+            {
+                var result = await svc.ReplaceAsync(user.UserId()!, id, body, ct);
+                return result.Outcome switch
+                {
+                    ReplaceOutcome.Replaced => Results.Accepted($"/api/posts/{result.Response!.PostId}", result.Response),
+                    ReplaceOutcome.NotEditable => Results.Conflict(new { error = Messages.PostNotEditable }),
+                    ReplaceOutcome.NoValidTargets => Results.BadRequest(new { error = Messages.NoValidTargets }),
+                    _ => Results.NotFound()
+                };
+            }
+            catch (ConnectorValidationException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        })
+        .WithSummary("Replace a pending post with an edited version")
+        .WithDescription("Edits a post nothing of which has gone out yet: creates a new post from the body (same shape as create) and deletes the original, in one step. Use `duplicate` to load the original's content with fresh media copies first. Returns 202 with the new post id; 409 if the original is a draft or has started sending, 400 if the edit fails validation (the original is kept either way).")
+        .Produces<CreatePostResponse>(StatusCodes.Status202Accepted)
+        .ProducesProblem(StatusCodes.Status409Conflict)
+        .ProducesProblem(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status404NotFound);
+
         group.MapPut("{id:guid}/title", async (Guid id, RenamePostRequest body, ClaimsPrincipal user, PostLifecycleService svc, CancellationToken ct) =>
             await svc.RenameAsync(user.UserId()!, id, body.Title, ct) switch
             {

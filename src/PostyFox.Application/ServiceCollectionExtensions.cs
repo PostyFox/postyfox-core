@@ -38,6 +38,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PostStatusService>();
         services.AddScoped<PostLifecycleService>();
         services.AddScoped<PostDuplicationService>();
+        services.AddScoped<PostEditService>();
         services.AddScoped<PostTargetAutomationService>();
         services.AddScoped<PostFollowUpService>();
         services.AddScoped<MediaCopier>();
