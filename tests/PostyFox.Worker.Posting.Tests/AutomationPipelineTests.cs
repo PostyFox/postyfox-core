@@ -53,7 +53,7 @@ public class AutomationPipelineTests
     }
 
     [Fact]
-    public async Task Failed_delivery_never_sets_a_due_time()
+    public async Task Failed_delivery_cancels_the_automation()
     {
         var connector = new ProgrammableConnector("DiscordWH", succeed: false, supportsDelete: true);
         using var h = new PipelineHarness(connector);
@@ -63,7 +63,7 @@ public class AutomationPipelineTests
 
         var automation = await h.InScopeAsync(db => db.PostTargetAutomations.FirstAsync());
         Assert.Null(automation.DueAt);
-        Assert.Equal(AutomationStatus.Pending, automation.Status); // still waiting on a delivery that will never come
+        Assert.Equal(AutomationStatus.Cancelled, automation.Status); // the target will never deliver
     }
 
     [Fact]

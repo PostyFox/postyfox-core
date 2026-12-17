@@ -126,8 +126,7 @@ public sealed class DeliverTargetHandler(
         }
         else
         {
-            target.Status = TargetStatus.Failed;
-            target.Error = result.Error;
+            MarkFailed(target, result.Error);
         }
 
         target.UpdatedAt = clock.UtcNow;
@@ -178,11 +177,22 @@ public sealed class DeliverTargetHandler(
 
     private async Task FailAsync(PostTarget target, string error, CancellationToken ct)
     {
-        target.Status = TargetStatus.Failed;
-        target.Error = error;
+        MarkFailed(target, error);
         target.UpdatedAt = clock.UtcNow;
         await UpdateRootStatusAsync(target.PostId, ct);
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// A failed target never delivers, so its pending automations would otherwise sit pending forever
+    /// with no DueAt (and show as upcoming on the post list). Same rule as a cancelled target.
+    /// </summary>
+    private static void MarkFailed(PostTarget target, string? error)
+    {
+        target.Status = TargetStatus.Failed;
+        target.Error = error;
+        foreach (var automation in target.Automations.Where(a => a.Status == AutomationStatus.Pending))
+            automation.Status = AutomationStatus.Cancelled;
     }
 
     private async Task UpdateRootStatusAsync(Guid postId, CancellationToken ct)
