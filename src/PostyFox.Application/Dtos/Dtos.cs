@@ -438,6 +438,13 @@ public sealed record DeleteHistoryResponse(int DeletedCount);
 public sealed record MediaLimitsDto(long? MaxUploadSizeBytes);
 
 /// <summary>
+/// What <c>GET /api/media/info</c> reports about an already-uploaded file, so a reopened post gets the
+/// same platform checks as a fresh upload. <see cref="Width"/>/<see cref="Height"/> are the upright
+/// image's pixel size, null for anything that isn't a decodable image.
+/// </summary>
+public sealed record MediaInfoDto(long Size, int? Width, int? Height);
+
+/// <summary>
 /// Request body for the media-check endpoint. <see cref="Width"/>/<see cref="Height"/> are the
 /// decoded pixel dimensions of an image file (null for a non-image, or one the client couldn't
 /// decode): without them, a small but high-resolution image that trips a platform's dimension cap

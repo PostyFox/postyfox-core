@@ -132,8 +132,9 @@ public sealed class HttpConnector(
                     alt = m.Alt,
                     isDefault = m.IsDefault,
                     framing = m.Framing is { } f
-                        ? new { mode = f.Mode.ToString().ToLowerInvariant(), background = f.Background, crop = f.Crop }
-                        : null
+                        ? new { mode = f.Mode.ToString().ToLowerInvariant(), background = f.Background, crop = f.Crop, aspectRatio = f.AspectRatio }
+                        : null,
+                    focalPoint = m.FocalPoint
                 })
             }
         };

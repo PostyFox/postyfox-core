@@ -80,13 +80,15 @@ public class HttpConnectorTests
         var handler = new StubHttpHandler(HttpStatusCode.OK, "{\"success\":true}");
         var post = Post([
             new MediaRef("media", "u1/x/pic.png", "image/png", Framing: new MediaFraming(MediaFramingMode.Crop, Crop: new CropRegion(0.25, 0, 0.5, 1))),
-            new MediaRef("media", "u1/y/pic2.png", "image/png", Framing: new MediaFraming(MediaFramingMode.Pad, "#112233")),
-            new MediaRef("media", "u1/z/pic3.png", "image/png"),
+            new MediaRef("media", "u1/y/pic2.png", "image/png", Framing: new MediaFraming(MediaFramingMode.Pad, "#112233", AspectRatio: 1.5)),
+            new MediaRef("media", "u1/z/pic3.png", "image/png", FocalPoint: new FocalPoint(0.75, 0.25)),
         ]);
         await New(handler).DeliverAsync(Ctx(), post, TestContext.Current.CancellationToken);
 
-        Assert.Contains("\"framing\":{\"mode\":\"crop\",\"background\":null,\"crop\":{\"x\":0.25,\"y\":0,\"width\":0.5,\"height\":1}}", handler.LastBody);
-        Assert.Contains("\"framing\":{\"mode\":\"pad\",\"background\":\"#112233\",\"crop\":null}", handler.LastBody);
+        Assert.Contains("\"focalPoint\":{\"x\":0.75,\"y\":0.25}", handler.LastBody);
+        Assert.Contains("\"focalPoint\":null", handler.LastBody);
+        Assert.Contains("\"framing\":{\"mode\":\"crop\",\"background\":null,\"crop\":{\"x\":0.25,\"y\":0,\"width\":0.5,\"height\":1},\"aspectRatio\":null}", handler.LastBody);
+        Assert.Contains("\"framing\":{\"mode\":\"pad\",\"background\":\"#112233\",\"crop\":null,\"aspectRatio\":1.5}", handler.LastBody);
         Assert.Contains("\"framing\":null", handler.LastBody);
     }
 

@@ -11,6 +11,8 @@ namespace PostyFox.Infrastructure.Storage;
 /// <summary>S3-compatible object store (works against MinIO, AWS S3, GCS, Azure Blob via S3 API).</summary>
 public sealed class S3ObjectStore : IObjectStore, IDisposable
 {
+    private const string MetadataPrefix = "x-amz-meta-";
+
     private readonly IAmazonS3 _client;
     private readonly string _bucket;
     private readonly string _telegramBucket;
@@ -36,18 +38,24 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         catch (AmazonS3Exception ex) when (ex.ErrorCode is "BucketAlreadyOwnedByYou" or "BucketAlreadyExists") { }
     }
 
-    public async Task PutAsync(string container, string key, Stream content, string contentType, CancellationToken ct = default)
+    public Task PutAsync(string container, string key, Stream content, string contentType, CancellationToken ct = default) =>
+        PutAsync(container, key, content, contentType, new Dictionary<string, string>(), ct);
+
+    public async Task PutAsync(string container, string key, Stream content, string contentType, IReadOnlyDictionary<string, string> metadata, CancellationToken ct = default)
     {
         var bucket = BucketFor(container);
         await EnsureBucketAsync(bucket, ct);
-        await _client.PutObjectAsync(new PutObjectRequest
+        var request = new PutObjectRequest
         {
             BucketName = bucket,
             Key = ObjectKey(container, key),
             InputStream = content,
             ContentType = contentType,
             AutoCloseStream = false
-        }, ct);
+        };
+        foreach (var (name, value) in metadata)
+            request.Metadata[name] = value;
+        await _client.PutObjectAsync(request, ct);
     }
 
     public Task PutTextAsync(string container, string key, string content, string contentType = "text/plain", CancellationToken ct = default)
@@ -82,6 +90,24 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
             return false;
+        }
+    }
+
+    public async Task<StoredObjectInfo?> GetInfoAsync(string container, string key, CancellationToken ct = default)
+    {
+        try
+        {
+            var response = await _client.GetObjectMetadataAsync(BucketFor(container), ObjectKey(container, key), ct);
+            // The SDK reports custom metadata under its full header name.
+            var metadata = response.Metadata.Keys.ToDictionary(
+                k => k.StartsWith(MetadataPrefix, StringComparison.OrdinalIgnoreCase) ? k[MetadataPrefix.Length..] : k,
+                k => response.Metadata[k],
+                StringComparer.OrdinalIgnoreCase);
+            return new StoredObjectInfo(response.ContentLength, response.Headers.ContentType, metadata);
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
         }
     }
 

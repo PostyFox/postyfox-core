@@ -325,9 +325,13 @@ public sealed record RenderedPost(
 /// platforms limited to a single attachment (FurAffinity) submit this one instead of rejecting a
 /// multi-image post; platforms that accept multiple images ignore the flag and send everything.
 /// <see cref="Framing"/> is the author's choice for fitting a still image into a platform's accepted
-/// aspect-ratio range (issue #39); null means no choice was made.
+/// aspect-ratio range (issue #39); null means no choice was made. <see cref="FocalPoint"/> is the spot
+/// platforms that crop previews themselves (Fediverse) should keep in view; null means their default.
 /// </summary>
-public sealed record MediaRef(string Container, string Key, string ContentType, string? Alt = null, bool IsDefault = false, MediaFraming? Framing = null);
+public sealed record MediaRef(string Container, string Key, string ContentType, string? Alt = null, bool IsDefault = false, MediaFraming? Framing = null, FocalPoint? FocalPoint = null);
+
+/// <summary>A point on an image as fractions (0..1) of the auto-oriented image, origin top-left.</summary>
+public sealed record FocalPoint(double X, double Y);
 
 /// <summary>How an image outside a platform's accepted aspect-ratio range is brought within it.</summary>
 public enum MediaFramingMode
@@ -343,22 +347,24 @@ public sealed record CropRegion(double X, double Y, double Width, double Height)
 
 /// <summary>
 /// The author's framing choice for one image (issue #39). It is applied only on platforms whose
-/// spec declares an aspect-ratio range the image falls outside; elsewhere the image is sent as-is.
+/// spec declares an aspect-ratio range the image falls outside, or that recrop images to a shared
+/// shape (Instagram carousels); elsewhere the image is sent as-is.
 /// <see cref="Background"/> is a "#rrggbb" padding colour, or null for transparent (which becomes
 /// white where the output format has no alpha). <see cref="Crop"/> is required for
-/// <see cref="MediaFramingMode.Crop"/>, and its centre is also sent as the focal point to platforms
-/// that crop previews themselves (Fediverse).
+/// <see cref="MediaFramingMode.Crop"/>. <see cref="AspectRatio"/> is the width ÷ height the author
+/// chose: padding extends to it, or to the nearest accepted shape when null. A crop region already has it.
 /// </summary>
-public sealed record MediaFraming(MediaFramingMode Mode, string? Background = null, CropRegion? Crop = null);
+public sealed record MediaFraming(MediaFramingMode Mode, string? Background = null, CropRegion? Crop = null, double? AspectRatio = null);
 
 /// <summary>Media bytes resolved from the object store by a connector at delivery time.</summary>
 /// <remarks>
 /// <see cref="Width"/>, <see cref="Height"/> and <see cref="DurationSeconds"/> are set for video once
 /// probed during normalisation (Telegram needs them to send a playable video), and null otherwise.
+/// <see cref="Framing"/> is carried over from the <see cref="MediaRef"/> for the image normaliser.
 /// </remarks>
 public sealed record MediaContent(
     string FileName, string ContentType, byte[] Data, string? Alt = null,
-    int? Width = null, int? Height = null, double? DurationSeconds = null);
+    int? Width = null, int? Height = null, double? DurationSeconds = null, MediaFraming? Framing = null);
 
 public static class MediaContainers
 {
@@ -375,17 +381,23 @@ public static partial class MediaRefValidation
 {
     /// <summary>True when a <see cref="MediaRef"/> points at an object this user actually owns.</summary>
     public static bool IsOwnedBy(this MediaRef media, string userId) =>
-        media.Container == MediaContainers.Media && media.Key.StartsWith($"{userId}/", StringComparison.Ordinal);
+        media.Container == MediaContainers.Media && media.Key.StartsWith($"{userId}/", StringComparison.Ordinal)
+        && !media.Key.Split('/').Contains("..");
 
     /// <summary>True when <see cref="MediaRef.Framing"/> is absent or well-formed.</summary>
     public static bool HasValidFraming(this MediaRef media) => media.Framing switch
     {
         null => true,
+        { AspectRatio: < 0.01 or > 100 } => false,
         { Mode: MediaFramingMode.Pad, Background: var bg } => bg is null || HexColour().IsMatch(bg),
         { Mode: MediaFramingMode.Crop, Crop: { } c } =>
             c.X >= 0 && c.Y >= 0 && c.Width > 0 && c.Height > 0 && c.X + c.Width <= 1.0001 && c.Y + c.Height <= 1.0001,
         _ => false,
     };
+
+    /// <summary>True when <see cref="MediaRef.FocalPoint"/> is absent or inside the image.</summary>
+    public static bool HasValidFocalPoint(this MediaRef media) =>
+        media.FocalPoint is null or { X: >= 0 and <= 1, Y: >= 0 and <= 1 };
 
     [GeneratedRegex("^#[0-9a-fA-F]{6}$")]
     private static partial Regex HexColour();

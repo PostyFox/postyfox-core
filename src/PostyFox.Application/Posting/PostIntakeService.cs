@@ -219,6 +219,8 @@ public sealed class PostIntakeService(
             throw new ConnectorValidationException(Messages.InvalidMediaReference);
         if (media.Any(m => !m.HasValidFraming()))
             throw new ConnectorValidationException(Messages.InvalidMediaFraming);
+        if (media.Any(m => !m.HasValidFocalPoint()))
+            throw new ConnectorValidationException(Messages.InvalidMediaFocalPoint);
         post.MediaManifestJson = Json.Serialize(media);
         post.VariablesJson = Json.Serialize(request.Variables ?? new Dictionary<string, string>());
         post.TemplateId = request.TemplateId;

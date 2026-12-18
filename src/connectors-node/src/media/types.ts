@@ -14,6 +14,11 @@ export interface ImageSpec {
    */
   minAspectRatio?: number;
   maxAspectRatio?: number;
+  /**
+   * Apply the author's framing to images already inside the range too, for a platform that otherwise
+   * recrops them itself (an Instagram carousel is cut to its first image's shape).
+   */
+  frameInRange?: boolean;
 }
 
 export interface VideoSpec {
@@ -42,12 +47,14 @@ export interface CropRegion {
 /**
  * The author's choice for fitting an image into a platform's aspect-ratio range (issue #39),
  * mirrored from the C# `MediaFraming`. `background` is "#rrggbb", or null for transparent (white
- * where the output format has no alpha). `crop` is set for mode "crop".
+ * where the output format has no alpha). `crop` is set for mode "crop". `aspectRatio` is the chosen
+ * width ÷ height: padding extends to it, or to the nearest accepted shape when null.
  */
 export interface MediaFraming {
   mode: "pad" | "crop";
   background?: string | null;
   crop?: CropRegion | null;
+  aspectRatio?: number | null;
 }
 
 /** Result of normalising one media item: the upload-ready bytes and their (possibly new) MIME type. */

@@ -73,7 +73,9 @@ public sealed partial class ConnectorOperationsService(
             descriptor.MediaSpec?.Image.MaxWidth,
             descriptor.MediaSpec?.Image.MaxHeight,
             descriptor.MediaSpec?.Video.MaxWidth,
-            descriptor.MediaSpec?.Video.MaxHeight);
+            descriptor.MediaSpec?.Video.MaxHeight,
+            descriptor.MediaSpec?.Image.MinAspectRatio,
+            descriptor.MediaSpec?.Image.MaxAspectRatio);
     }
 
     /// <summary>

@@ -3,13 +3,17 @@ namespace PostyFox.Application.Connectors;
 /// <summary>
 /// Per-platform constraints for still images. A null field means "no constraint on that axis".
 /// <see cref="MaxBytes"/> is in bytes; <see cref="AllowedMimeTypes"/> is the set of output formats
-/// the platform accepts (empty = no restriction).
+/// the platform accepts (empty = no restriction). <see cref="MinAspectRatio"/>/<see cref="MaxAspectRatio"/>
+/// are the width ÷ height bounds the platform rejects images outside of; such an image is padded or
+/// cropped per the author's <see cref="MediaFraming"/>, or refused when there is none.
 /// </summary>
 public sealed record ImageSpec(
     int? MaxWidth,
     int? MaxHeight,
     long? MaxBytes,
-    IReadOnlyList<string> AllowedMimeTypes);
+    IReadOnlyList<string> AllowedMimeTypes,
+    double? MinAspectRatio = null,
+    double? MaxAspectRatio = null);
 
 /// <summary>
 /// Per-platform constraints for video (and animated) media. A null field means "no constraint".

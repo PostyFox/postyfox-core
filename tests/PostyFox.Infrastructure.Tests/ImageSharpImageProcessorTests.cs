@@ -118,4 +118,90 @@ public class ImageSharpImageProcessorTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => Processor.NormalizeAsync(source, spec, TestContext.Current.CancellationToken));
     }
+
+    private static readonly MediaSpec RangeSpec =
+        new(new ImageSpec(2560, 2560, null, ["image/jpeg", "image/png"], 0.05, 20), new VideoSpec(null, null, null, null, []), null);
+
+    [Theory]
+    [InlineData(100, 3000)]
+    [InlineData(3000, 100)]
+    public async Task Padding_brings_an_out_of_range_image_inside_the_aspect_range(int w, int h)
+    {
+        var source = new MediaContent("strip.jpg", "image/jpeg", MakeImage(w, h, "jpg"), Framing: new MediaFraming(MediaFramingMode.Pad));
+
+        var result = await Processor.NormalizeAsync(source, RangeSpec, TestContext.Current.CancellationToken);
+
+        using var img = Image.Load<Rgba32>(result.Data);
+        Assert.InRange(img.Width / (double)img.Height, 0.05, 20);
+        // "Transparent" on a format with no alpha is white, not black.
+        Assert.True(img[0, 0].R > 240, $"corner was {img[0, 0]}");
+    }
+
+    [Fact]
+    public async Task Padding_extends_to_the_chosen_shape()
+    {
+        var source = new MediaContent("strip.png", "image/png", MakeImage(100, 3000, "png"),
+            Framing: new MediaFraming(MediaFramingMode.Pad, "#000000", AspectRatio: 0.5));
+
+        var result = await Processor.NormalizeAsync(source, new MediaSpec(RangeSpec.Image with { MaxWidth = null, MaxHeight = null }, RangeSpec.Video), TestContext.Current.CancellationToken);
+
+        Assert.Equal((1500, 3000), Dimensions(result.Data));
+    }
+
+    [Fact]
+    public async Task An_in_range_image_is_left_alone_even_when_framed()
+    {
+        var framing = new MediaFraming(MediaFramingMode.Crop, Crop: new CropRegion(0, 0, 0.5, 1));
+        var source = new MediaContent("ok.png", "image/png", MakeImage(400, 200, "png"), Framing: framing);
+
+        var result = await Processor.NormalizeAsync(source, RangeSpec, TestContext.Current.CancellationToken);
+
+        Assert.Equal((400, 200), Dimensions(result.Data));
+    }
+
+    [Fact]
+    public async Task Cropping_cuts_an_out_of_range_image_to_the_region()
+    {
+        var framing = new MediaFraming(MediaFramingMode.Crop, Crop: new CropRegion(0, 0.25, 1, 0.5));
+        var source = new MediaContent("strip.png", "image/png", MakeImage(100, 2400, "png"), Framing: framing);
+
+        var result = await Processor.NormalizeAsync(source, RangeSpec, TestContext.Current.CancellationToken);
+
+        Assert.Equal((100, 1200), Dimensions(result.Data));
+    }
+
+    [Fact]
+    public async Task An_out_of_range_image_without_framing_is_refused()
+    {
+        var source = new MediaContent("strip.png", "image/png", MakeImage(100, 3000, "png"));
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Processor.NormalizeAsync(source, RangeSpec, TestContext.Current.CancellationToken));
+        Assert.Contains("choose pad or crop", ex.Message);
+    }
+
+    [Theory]
+    [InlineData(1, 40, 20)]
+    [InlineData(6, 20, 40)]
+    public async Task Measurer_reports_upright_dimensions(int orientation, int width, int height)
+    {
+        using var img = new Image<Rgba32>(40, 20);
+        var exif = new SixLabors.ImageSharp.Metadata.Profiles.Exif.ExifProfile();
+        exif.SetValue(SixLabors.ImageSharp.Metadata.Profiles.Exif.ExifTag.Orientation, (ushort)orientation);
+        img.Metadata.ExifProfile = exif;
+        using var ms = new MemoryStream();
+        img.Save(ms, new JpegEncoder());
+        ms.Position = 0;
+
+        var result = await new ImageSharpImageMeasurer().MeasureAsync(ms, TestContext.Current.CancellationToken);
+
+        Assert.Equal(new PostyFox.Application.Abstractions.ImageDimensions(width, height), result);
+    }
+
+    [Fact]
+    public async Task Measurer_returns_null_for_content_that_is_not_an_image()
+    {
+        using var ms = new MemoryStream("not an image"u8.ToArray());
+        Assert.Null(await new ImageSharpImageMeasurer().MeasureAsync(ms, TestContext.Current.CancellationToken));
+    }
 }
