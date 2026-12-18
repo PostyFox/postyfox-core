@@ -62,6 +62,9 @@
   <data name="NothingToCancel" xml:space="preserve">
     <value>Post has nothing left to cancel</value>
   </data>
+  <data name="PostNotEditable" xml:space="preserve">
+    <value>Post can no longer be edited: it has already started sending</value>
+  </data>
   <data name="AutomationAlreadyDone" xml:space="preserve">
     <value>This automation rule has already run (or was already cancelled)</value>
   </data>
