@@ -12,7 +12,7 @@
 
 services:
   db:
-    image: postgres:14-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     shm_size: 256mb
     environment:
@@ -21,7 +21,7 @@ services:
       # `rails db:migrate` (in `migrate`, below) expects it to already exist.
       POSTGRES_DB: mastodon_production
     volumes:
-      - db-data:/var/lib/postgresql/data
+      - db-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres"]
       interval: 5s
@@ -30,7 +30,7 @@ services:
     networks: [net]
 
   redis:
-    image: redis:7-alpine
+    image: redis:8-alpine
     restart: unless-stopped
     volumes:
       - redis-data:/data

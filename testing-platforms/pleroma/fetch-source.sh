@@ -32,17 +32,7 @@ sed -i \
 # images sidesteps needing that config at all.
 sed -i \
   -e 's|^ARG ELIXIR_IMG=hexpm/elixir$|ARG ELIXIR_IMG=docker.io/hexpm/elixir|' \
-  -e 's|^FROM alpine:\${ALPINE_VER}$|FROM docker.io/library/alpine:${ALPINE_VER}|' \
-  upstream/Dockerfile
-
-# Pinned Erlang 26.2.5.6 can't complete `mix local.hex`/`mix deps.get`: TLS handshake to
-# builds.hex.pm/repo.hex.pm fails with {key_usage_mismatch, ...} — a real, documented OTP bug
-# (erlang/otp#9286, hexpm/hex#1175) from a hex.pm CDN cert rotation combined with overly-strict
-# X.509 key-usage validation in affected OTP releases; fixed in OTP 27.2+. Bumping to the newest
-# available hexpm/elixir Alpine tag for this Elixir version, which carries a patched OTP.
-sed -i \
-  -e 's/^ARG ERLANG_VER=26.2.5.6$/ARG ERLANG_VER=27.3.4.17/' \
-  -e 's/^ARG ALPINE_VER=3.17.9$/ARG ALPINE_VER=3.21.7/' \
+  -e 's|^ARG ALPINE_IMG=alpine$|ARG ALPINE_IMG=docker.io/library/alpine|' \
   upstream/Dockerfile
 
 echo "upstream/ ready at $(git -C upstream rev-parse --short HEAD)"

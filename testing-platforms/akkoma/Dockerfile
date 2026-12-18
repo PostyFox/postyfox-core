@@ -3,7 +3,7 @@
 # generated at build time with `mix pleroma.instance gen` (Akkoma is a Pleroma fork and keeps the
 # same `pleroma.*` mix tasks) using fixed, test-only values, then federation/registration/e-mail-
 # confirmation are turned off by appending an override block — see README.md.
-FROM hexpm/elixir:1.15.4-erlang-26.0.2-alpine-3.18.2
+FROM docker.io/hexpm/elixir:1.19.7-erlang-28.5.0.10-alpine-3.25.1
 
 ENV MIX_ENV=prod
 ENV ERL_EPMD_ADDRESS=127.0.0.1

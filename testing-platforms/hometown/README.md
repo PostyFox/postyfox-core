@@ -15,10 +15,10 @@ docker compose up -d
 docker compose logs -f admin-init   # wait for it to print "OK" and exit
 ```
 
-`./fetch-source.sh` clones the `hometown-dev` branch into `./upstream/` (gitignored) and patches its
-Dockerfile to work around a podman/buildah parser bug (see the comment that script writes into the
+`./fetch-source.sh` clones the `v4.7.9+hometown-1.4.2` release tag into `./upstream/` (gitignored)
+and patches its Dockerfile to work around a podman/buildah parser bug (see the comment that script writes into the
 patched file); `migrate`'s build context points at that directory rather than upstream's repo
-directly. Re-run it any time you want to pick up changes on that branch.
+directly. Re-run it after bumping the tag in that script.
 
 **First run also builds Hometown from source** (pinned to the commit `fetch-source.sh` cloned):
 expect this step alone to take several minutes (Ruby gems + JS asset compilation, plus compiling

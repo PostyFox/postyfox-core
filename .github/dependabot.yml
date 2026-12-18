@@ -29,3 +29,30 @@ updates:
     directory: "/deploy/terraform-aca" # Location of package manifests
     schedule:
       interval: "weekly"
+  - package-ecosystem: "npm"
+    directory: "/src/connectors-node"
+    schedule:
+      interval: "weekly"
+  # Dockerfiles, plus the Helm chart's values.yaml (only keys named `image` are read there).
+  - package-ecosystem: "docker"
+    directories:
+      - "/"
+      - "/src/connectors-node"
+      - "/deploy/helm/postyfox"
+      - "/testing-platforms/akkoma"
+      - "/testing-platforms/discord-webhook"
+    schedule:
+      interval: "weekly"
+    groups:
+      docker-minor:
+        update-types: ["minor", "patch"]
+  # Images with a ${VAR} in the tag are skipped, so keep third-party tags literal.
+  - package-ecosystem: "docker-compose"
+    directories:
+      - "/deploy"
+      - "/testing-platforms/*"
+    schedule:
+      interval: "weekly"
+    groups:
+      compose-minor:
+        update-types: ["minor", "patch"]

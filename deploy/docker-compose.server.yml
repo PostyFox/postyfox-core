@@ -86,7 +86,7 @@ services:
 
   rabbitmq:
     # Stock image: management and prometheus (:15692) plugins are enabled upstream; no other plugins needed.
-    image: rabbitmq:4.4.1-management
+    image: rabbitmq:4.4.2-management
     environment:
       RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER}"
       RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASSWORD}"
@@ -145,7 +145,7 @@ services:
   # HashiCorp Vault: file storage backend + Shamir seal. Stays on the internal network (never
   # publishes a host port, same rule as the APIs). Initialised + auto-unsealed by `vault-init`.
   vault:
-    image: "hashicorp/vault:${VAULT_VERSION:-2.2.2}"
+    image: hashicorp/vault:2.2.2
     command: ["vault", "server", "-config=/vault/config/vault.hcl"]
     environment:
       VAULT_ADDR: "http://127.0.0.1:8200"
@@ -167,7 +167,7 @@ services:
   # unseal keys + root token to the `vaultkeys` volume; thereafter it watches Vault and re-applies
   # the saved keys whenever it is sealed, so the stack comes up unsealed unattended.
   vault-init:
-    image: "hashicorp/vault:${VAULT_VERSION:-2.2.2}"
+    image: hashicorp/vault:2.2.2
     entrypoint: ["/bin/sh", "/usr/local/bin/vault-bootstrap.sh"]
     # Vault 1.x images ran this as root, leaving /vault/init/init.json root-owned (0600). 2.x images
     # default to the `vault` user, which can't read it and never unseals. Root keeps both readable.
@@ -371,7 +371,7 @@ services:
   # (:4319), which routes them to Data Prepper → ss4o_logs-nginx for the nginx integration. Holds
   # NO OpenSearch creds: this host only talks to the collector.
   fluent-bit:
-    image: fluent/fluent-bit:5.2.1
+    image: fluent/fluent-bit:5.2.2
     volumes:
       - ./fluent-bit/fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf:ro
       - gateway-logs:/var/log/gateway:ro

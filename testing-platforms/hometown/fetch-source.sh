@@ -1,13 +1,13 @@
 #!/bin/sh
 # Fetches (or updates) the Hometown source tree into ./upstream/, then applies two local-test-stack
 # patches — see README.md. Run this once before the first `docker compose up -d`/`build`, and again
-# any time you want to pick up changes on the `hometown-dev` branch (it re-clones from scratch each
+# any time you bump the release tag below (it re-clones from scratch each
 # time, so neither patch can drift out of sync with upstream).
 set -e
 cd "$(dirname "$0")"
 
 rm -rf upstream
-git clone --branch hometown-dev --depth 1 https://github.com/hometown-fork/hometown.git upstream
+git clone --branch "v4.7.9+hometown-1.4.2" --depth 1 https://github.com/hometown-fork/hometown.git upstream
 
 # podman/buildah's Dockerfile parser errors with "reading multiple stages: attempted to redefine
 # \"TARGETPLATFORM\": invalid argument" on a global `ARG NAME=${NAME}` (self-referential default)
