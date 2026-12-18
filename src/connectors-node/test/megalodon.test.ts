@@ -776,7 +776,7 @@ test("megalodon oauth complete exchanges the session token for an access token",
   assert.deepEqual(JSON.parse(done.secretJson), { AccessToken: "new-access-token", Sns: "firefish" });
 });
 
-test("megalodon deliver sends the crop centre as the media focal point", async () => {
+test("megalodon deliver sends the chosen focal point, independent of framing", async () => {
   const store = fakeMediaStore(Buffer.from("img-bytes"));
   const options: ({ description?: string; focus?: string } | undefined)[] = [];
   const connector = build(
@@ -794,9 +794,8 @@ test("megalodon deliver sends the crop centre as the media focal point", async (
     body: "framed",
     tags: [],
     media: [
-      // Crop centred at (0.75, 0.25) of the image → right of centre and above it.
-      { container: "media", key: "u1/a/one.jpg", contentType: "image/jpeg", alt: null, framing: { mode: "crop", crop: { x: 0.5, y: 0, width: 0.5, height: 0.5 } } },
-      { container: "media", key: "u1/a/two.jpg", contentType: "image/jpeg", alt: null, framing: { mode: "pad", background: "#000000" } },
+      { container: "media", key: "u1/a/one.jpg", contentType: "image/jpeg", alt: null, focalPoint: { x: 0.75, y: 0.25 } },
+      { container: "media", key: "u1/a/two.jpg", contentType: "image/jpeg", alt: null, framing: { mode: "crop", crop: { x: 0.5, y: 0, width: 0.5, height: 0.5 } } },
     ],
   });
   assert.equal(result.success, true);

@@ -677,14 +677,11 @@ function appendQueryParam(url: string, key: string, value: string): string {
 }
 
 /**
- * Mastodon's focal point ("x,y", each -1..1, y pointing up) taken from the centre of the author's
- * crop (issue #39). Instances have no aspect-ratio limit, so the full image is uploaded and the
- * focus only steers how timeline previews crop it. Undefined when no crop was chosen.
+ * Mastodon's focal point ("x,y", each -1..1, y pointing up) from the author's chosen spot. It only
+ * steers how timeline previews crop the image. Undefined when none was chosen.
  */
 export function focusFor(item: PostMedia): string | undefined {
-  const crop = item.framing?.mode === "crop" ? item.framing.crop : null;
-  if (!crop) return undefined;
-  const x = 2 * (crop.x + crop.width / 2) - 1;
-  const y = 1 - 2 * (crop.y + crop.height / 2);
-  return `${x.toFixed(2)},${y.toFixed(2)}`;
+  const point = item.focalPoint;
+  if (!point) return undefined;
+  return `${(2 * point.x - 1).toFixed(2)},${(1 - 2 * point.y).toFixed(2)}`;
 }

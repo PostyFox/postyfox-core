@@ -31,6 +31,8 @@ export interface PostMedia {
   isDefault?: boolean;
   /** Author's aspect-ratio framing choice (see media/types.ts), or null/undefined for none. */
   framing?: MediaFraming | null;
+  /** Spot to keep in view when the platform crops previews, as fractions (0..1) from the top-left. */
+  focalPoint?: { x: number; y: number } | null;
 }
 
 export interface Post {

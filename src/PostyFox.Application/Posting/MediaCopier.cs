@@ -22,7 +22,8 @@ public sealed class MediaCopier(IObjectStore store)
         var newKey = $"{userId}/{Guid.NewGuid():N}/{fileName}";
 
         await using var stream = await store.GetAsync(source.Container, source.Key, ct);
-        await store.PutAsync(source.Container, newKey, stream, source.ContentType, ct);
+        var info = await store.GetInfoAsync(source.Container, source.Key, ct);
+        await store.PutAsync(source.Container, newKey, stream, source.ContentType, info?.Metadata ?? new Dictionary<string, string>(), ct);
 
         return source with { Key = newKey };
     }

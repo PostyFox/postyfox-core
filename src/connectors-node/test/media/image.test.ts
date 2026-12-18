@@ -186,3 +186,33 @@ test("crop without a region is refused", async () => {
   const src = await noisyJpeg(500, 1000);
   await assert.rejects(normalizeImage(src, "image/jpeg", igLike(), { mode: "crop" }), /no crop region/);
 });
+
+test("framing leaves an in-range image alone unless the platform recrops", async () => {
+  const src = await noisyJpeg(1000, 1000);
+  const framing = { mode: "crop" as const, crop: { x: 0, y: 0, width: 1, height: 0.75 } };
+
+  const plain = await normalizeImage(src, "image/jpeg", igLike(), framing);
+  assert.deepEqual([plain.width, plain.height], [1000, 1000]);
+
+  const framed = await normalizeImage(src, "image/jpeg", igLike({ frameInRange: true }), framing);
+  assert.deepEqual([framed.width, framed.height], [1000, 750]);
+});
+
+test("pad extends an in-range image to the chosen shape", async () => {
+  const src = await noisyJpeg(1000, 1000);
+  const out = await normalizeImage(src, "image/jpeg", igLike({ frameInRange: true }), { mode: "pad", background: "#000000", aspectRatio: 1.5 });
+  assert.deepEqual([out.width, out.height], [1500, 1000]);
+});
+
+test("pad holds the chosen shape inside the platform's range", async () => {
+  const src = await noisyJpeg(500, 1000);
+  const out = await normalizeImage(src, "image/jpeg", igLike(), { mode: "pad", background: "#000000", aspectRatio: 5 });
+  const ratio = out.width! / out.height!;
+  assert.ok(ratio > 1.9 && ratio <= 1.91, `ratio ${ratio}`);
+});
+
+test("pad with no shape chosen does nothing to an in-range image", async () => {
+  const src = await noisyJpeg(1000, 800);
+  const out = await normalizeImage(src, "image/jpeg", igLike({ frameInRange: true }), { mode: "pad", background: null });
+  assert.deepEqual([out.width, out.height], [1000, 800]);
+});

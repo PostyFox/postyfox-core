@@ -17,7 +17,7 @@ internal static class MediaFetcher
             using var ms = new MemoryStream();
             await stream.CopyToAsync(ms, ct);
             var fileName = m.Key.Contains('/') ? m.Key[(m.Key.LastIndexOf('/') + 1)..] : m.Key;
-            list.Add(new MediaContent(fileName, m.ContentType, ms.ToArray(), m.Alt));
+            list.Add(new MediaContent(fileName, m.ContentType, ms.ToArray(), m.Alt, Framing: m.Framing));
         }
         return list;
     }

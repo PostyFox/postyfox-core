@@ -100,7 +100,7 @@ test("instagram getLimits reports the platform's fixed media caps", async () => 
   const limits = await buildConnector().getLimits();
   assert.deepEqual(limits, {
     maxContentLength: null,
-    maxMediaAttachments: 10,
+    maxMediaAttachments: 20,
     supportedMimeTypes: ["image/jpeg", "video/mp4"],
     imageSizeLimit: 8_388_608,
     videoSizeLimit: 1_073_741_824,

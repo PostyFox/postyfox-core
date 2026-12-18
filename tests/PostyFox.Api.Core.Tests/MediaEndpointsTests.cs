@@ -123,10 +123,87 @@ public class MediaEndpointsTests(CustomWebApplicationFactory factory) : IClassFi
         Assert.Equal(HttpStatusCode.NotFound, resp.StatusCode);
     }
 
-    /// <summary>In-memory store that only serves what a test seeds (unlike FakeObjectStore, which stores nothing).</summary>
+    // 1x2 PNG.
+    private static readonly byte[] TinyPng = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAACCAIAAAAW4yFwAAAAC0lEQVR4nGNggAAAAAgAAbdYc5UAAAAASUVORK5CYII=");
+
+    private static HttpClient OwnerClient(StagingStore store) =>
+        new CustomWebApplicationFactory().WithWebHostBuilder(b =>
+            b.ConfigureTestServices(s => s.AddSingleton<IObjectStore>(store))).CreateClient();
+
+    [Fact]
+    public async Task Uploaded_image_dimensions_are_stored_as_metadata_and_reported_back()
+    {
+        var store = new StagingStore();
+        var client = OwnerClient(store);
+        using var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent(TinyPng);
+        file.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        form.Add(file, "file", "pic.png");
+
+        var media = await (await client.PostAsync("/api/media", form, TestContext.Current.CancellationToken))
+            .Content.ReadFromJsonAsync<MediaRef>(cancellationToken: TestContext.Current.CancellationToken);
+        var info = await client.GetFromJsonAsync<MediaInfoDto>(
+            $"/api/media/info?key={Uri.EscapeDataString(media!.Key)}", TestContext.Current.CancellationToken);
+
+        Assert.Equal(new ImageDimensions(1, 2), ImageDimensions.FromMetadata(store.Info[(media.Container, media.Key)].Metadata));
+        Assert.Equal(new MediaInfoDto(TinyPng.Length, 1, 2), info);
+    }
+
+    [Fact]
+    public async Task Info_measures_an_image_stored_without_dimensions()
+    {
+        var store = new StagingStore { [("media", "dev-user/a/pic.png")] = TinyPng };
+        store.Info[("media", "dev-user/a/pic.png")] = new StoredObjectInfo(TinyPng.Length, "image/png", new Dictionary<string, string>());
+
+        var info = await OwnerClient(store).GetFromJsonAsync<MediaInfoDto>(
+            "/api/media/info?key=dev-user/a/pic.png", TestContext.Current.CancellationToken);
+
+        Assert.Equal(new MediaInfoDto(TinyPng.Length, 1, 2), info);
+    }
+
+    [Fact]
+    public async Task Content_returns_the_callers_upload_as_a_generic_attachment()
+    {
+        var store = new StagingStore { [("media", "dev-user/a/pic.png")] = TinyPng };
+
+        var resp = await OwnerClient(store).GetAsync("/api/media/content?key=dev-user/a/pic.png", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        Assert.Equal("application/octet-stream", resp.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("attachment", resp.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal(TinyPng, await resp.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("other-user/a/pic.png")]
+    [InlineData("dev-user/../other-user/a/pic.png")]
+    [InlineData("dev-user/missing.png")]
+    public async Task Media_the_caller_does_not_own_is_not_found(string key)
+    {
+        var store = new StagingStore { [("media", "other-user/a/pic.png")] = TinyPng, [("media", "dev-user/../other-user/a/pic.png")] = TinyPng };
+        var client = OwnerClient(store);
+
+        foreach (var route in new[] { "info", "content" })
+        {
+            var resp = await client.GetAsync($"/api/media/{route}?key={Uri.EscapeDataString(key)}", TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.NotFound, resp.StatusCode);
+        }
+    }
+
+    /// <summary>In-memory store that only serves what a test seeds or uploads (unlike FakeObjectStore, which stores nothing).</summary>
     private sealed class StagingStore : Dictionary<(string Container, string Key), byte[]>, IObjectStore
     {
+        public Dictionary<(string Container, string Key), StoredObjectInfo> Info { get; } = [];
         public Task PutAsync(string c, string k, Stream s, string ct, CancellationToken t = default) => Task.CompletedTask;
+        public async Task PutAsync(string c, string k, Stream s, string ct, IReadOnlyDictionary<string, string> metadata, CancellationToken t = default)
+        {
+            using var ms = new MemoryStream();
+            await s.CopyToAsync(ms, t);
+            this[(c, k)] = ms.ToArray();
+            Info[(c, k)] = new StoredObjectInfo(ms.Length, ct, metadata);
+        }
+        public Task<StoredObjectInfo?> GetInfoAsync(string c, string k, CancellationToken t = default) => Task.FromResult(Info.GetValueOrDefault((c, k)));
         public Task PutTextAsync(string c, string k, string content, string ct = "text/plain", CancellationToken t = default) => Task.CompletedTask;
         public Task<Stream> GetAsync(string c, string k, CancellationToken t = default) => Task.FromResult<Stream>(new MemoryStream(this[(c, k)]));
         public Task<string> GetTextAsync(string c, string k, CancellationToken t = default) => Task.FromResult("");

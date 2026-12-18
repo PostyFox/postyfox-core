@@ -455,6 +455,19 @@ public class PostIntakeServiceTests
     }
 
     [Fact]
+    public async Task Create_rejects_a_focal_point_outside_the_image()
+    {
+        using var db = TestDbContext.Create();
+        var connectorId = await SeedConnectorAsync(db, "u1");
+        var svc = New(db, new FakeBus(), new FixedClock(DateTimeOffset.UnixEpoch));
+
+        await Assert.ThrowsAsync<PostyFox.Application.Connectors.ConnectorValidationException>(() =>
+            svc.CreateAsync("u1", new CreatePostRequest(
+                [connectorId], "Title", "Body", null, null,
+                [new MediaRef("media", "u1/abc/pic.png", "image/png", FocalPoint: new FocalPoint(1.5, 0))], null, null, null), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Create_stores_media_framing_in_the_manifest()
     {
         using var db = TestDbContext.Create();

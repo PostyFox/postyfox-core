@@ -3,6 +3,7 @@ using SixLabors.ImageSharp.Formats;
 using SixLabors.ImageSharp.Formats.Jpeg;
 using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.Formats.Webp;
+using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
 using PostyFox.Application.Connectors;
 
@@ -20,6 +21,9 @@ public sealed class ImageSharpImageProcessor
     private const int MinQuality = 40;
     private const int MinEdge = 320;
     private const int StartQuality = 90;
+    // Framing aims this far inside the aspect-ratio bounds so the later downscale's rounding can't push
+    // the result back out.
+    private const double RatioMargin = 0.002;
     // Reject absurdly large inputs before decoding (guards worker memory). ~100 megapixels.
     private const long MaxInputPixels = 100_000_000L;
 
@@ -47,6 +51,7 @@ public sealed class ImageSharpImageProcessor
 
         img.Mutate(x => x.AutoOrient());
         StripMetadata(img);
+        FrameToSpec(img, source, image);
 
         // Downscale only, never enlarge.
         if (image.MaxWidth is { } mw && image.MaxHeight is { } mh && (img.Width > mw || img.Height > mh))
@@ -69,6 +74,60 @@ public sealed class ImageSharpImageProcessor
             ContentType = outputMime,
             FileName = WithExtension(source.FileName, outputMime),
         };
+    }
+
+    /// <summary>
+    /// Brings an out-of-range image inside the spec's aspect-ratio bounds by padding or cropping it as
+    /// the author chose. Mirrors connectors-node's frameToSpec.
+    /// </summary>
+    private static void FrameToSpec(Image img, MediaContent source, ImageSpec spec)
+    {
+        if (spec.MinAspectRatio is null && spec.MaxAspectRatio is null) return;
+        var min = spec.MinAspectRatio ?? 0;
+        var max = spec.MaxAspectRatio ?? double.PositiveInfinity;
+        int width = img.Width, height = img.Height;
+        var ratio = width / (double)height;
+        if (ratio >= min && ratio <= max) return;
+
+        var lo = min * (1 + RatioMargin);
+        var hi = max * (1 - RatioMargin);
+        switch (source.Framing)
+        {
+            case { Mode: MediaFramingMode.Pad, Background: var background }:
+                var shape = Math.Clamp(source.Framing.AspectRatio ?? ratio, lo, hi);
+                var target = ratio < shape
+                    ? new Size((int)Math.Ceiling(height * shape), height)
+                    : new Size(width, (int)Math.Ceiling(width / shape));
+                // Transparent padding needs an alpha channel; without one it would come out black.
+                var hasAlpha = img.PixelType.AlphaRepresentation is { } alpha and not PixelAlphaRepresentation.None;
+                var colour = background is not null ? Color.ParseHex(background) : hasAlpha ? Color.Transparent : Color.White;
+                img.Mutate(x => x.Pad(target.Width, target.Height, colour));
+                return;
+
+            case { Mode: MediaFramingMode.Crop, Crop: { } c }:
+                var left = Math.Clamp((int)Math.Round(c.X * width), 0, width - 1);
+                var top = Math.Clamp((int)Math.Round(c.Y * height), 0, height - 1);
+                var w = Math.Clamp((int)Math.Round(c.Width * width), 1, width - left);
+                var h = Math.Clamp((int)Math.Round(c.Height * height), 1, height - top);
+                if (w / (double)h < min)
+                {
+                    var trimmed = Math.Max(1, (int)(w / lo));
+                    top += (h - trimmed) / 2;
+                    h = trimmed;
+                }
+                else if (w / (double)h > max)
+                {
+                    var trimmed = Math.Max(1, (int)(h * hi));
+                    left += (w - trimmed) / 2;
+                    w = trimmed;
+                }
+                img.Mutate(x => x.Crop(new Rectangle(left, top, w, h)));
+                return;
+
+            default:
+                throw new InvalidOperationException(
+                    $"image '{source.FileName}' has an aspect ratio of {ratio:0.##}, outside this platform's accepted {min:0.##}–{max:0.##} range; choose pad or crop for it when composing");
+        }
     }
 
     private static void StripMetadata(Image img)

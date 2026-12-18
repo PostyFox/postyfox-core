@@ -100,11 +100,12 @@ export async function normalizeImage(
 }
 
 /**
- * Brings an image inside the spec's aspect-ratio range (issue #39) using the author's framing:
+ * Brings an image inside the spec's aspect-ratio range (issue #39) using the author's framing, which
+ * also applies to images already inside it when the spec sets `frameInRange`:
  * "pad" extends the short sides with the background colour (transparent when none), "crop" cuts
  * to the chosen region, trimmed centrally if rounding leaves it fractionally out of range. Returns a
  * lossless, auto-oriented PNG of the result, or null when no framing is needed (no range, or
- * already inside it). Throws when the image is out of range and the author chose nothing.
+ * already inside it and not framed). Throws when the image is out of range and the author chose nothing.
  */
 async function frameToSpec(
   bytes: Buffer,
@@ -120,7 +121,8 @@ async function frameToSpec(
   const width = swap ? meta.height! : meta.width!;
   const height = swap ? meta.width! : meta.height!;
   const ratio = width / height;
-  if (ratio >= min && ratio <= max) return null;
+  const inRange = ratio >= min && ratio <= max;
+  if (inRange && !(spec.frameInRange && framing)) return null;
   if (!framing) {
     throw new Error(
       `image aspect ratio ${ratio.toFixed(2)} is outside this platform's accepted ${min}–${max} range; choose pad or crop for it when composing`,
@@ -133,14 +135,17 @@ async function frameToSpec(
   const upright = await sharp(bytes, { failOn: "none", limitInputPixels: MAX_INPUT_PIXELS }).rotate().png().toBuffer();
 
   if (framing.mode === "pad") {
+    const shape = Math.min(hi, Math.max(lo, framing.aspectRatio ?? ratio));
+    // Already that shape, give or take the margin (or in range with no shape chosen).
+    if (inRange && Math.abs(ratio / shape - 1) <= 2 * RATIO_MARGIN) return null;
     const background = framing.background || { r: 255, g: 255, b: 255, alpha: 0 };
     const extend = { top: 0, bottom: 0, left: 0, right: 0, background };
-    if (ratio < min) {
-      const extra = Math.ceil(height * lo) - width;
+    if (ratio < shape) {
+      const extra = Math.ceil(height * shape) - width;
       extend.left = Math.floor(extra / 2);
       extend.right = extra - extend.left;
     } else {
-      const extra = Math.ceil(width / hi) - height;
+      const extra = Math.ceil(width / shape) - height;
       extend.top = Math.floor(extra / 2);
       extend.bottom = extra - extend.top;
     }

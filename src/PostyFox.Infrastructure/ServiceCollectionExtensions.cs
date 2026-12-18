@@ -109,6 +109,7 @@ public static class ServiceCollectionExtensions
         // Images/video are resized/transcoded to each platform's limits before upload, so nothing is
         // ever sent at the wrong size/format. Node-delivered platforms normalise in connectors-node.
         services.AddSingleton<ImageSharpImageProcessor>();
+        services.AddSingleton<IImageMeasurer, ImageSharpImageMeasurer>();
         services.AddSingleton<FfmpegVideoProcessor>();
         services.AddSingleton<IMediaProcessor, MediaProcessor>();
         services.AddSingleton<IMediaResolver, MediaResolver>();
