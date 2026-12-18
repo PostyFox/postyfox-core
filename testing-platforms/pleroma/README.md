@@ -18,9 +18,8 @@ docker compose logs -f admin-init   # wait for it to print "User postyfox create
 ```
 
 `./fetch-source.sh` clones the `stable` branch into `./upstream/` (gitignored) and applies a few
-patches; see that script for details (hardcoded HTTPS URL scheme, short image names needing
-qualification for this podman setup, and a hex.pm TLS bug in the pinned Erlang version). Re-run it
-any time you want to pick up changes on that branch.
+patches; see that script for details (hardcoded HTTPS URL scheme, and short image names needing
+qualification for this podman setup). Re-run it any time you want to pick up changes on that branch.
 
 **First run builds Pleroma from source**: expect this step to take a few minutes. Subsequent `up`s
 reuse the built `pleroma-test:local` image and are fast.

@@ -84,7 +84,7 @@ services:
 
   rabbitmq:
     # Stock image: management and prometheus (:15692) plugins are enabled upstream; no other plugins needed.
-    image: rabbitmq:4.4.1-management
+    image: rabbitmq:4.4.2-management
     ports: ["5672:5672", "15672:15672"]
     # Run directly as the rabbitmq user (uid 999). Under rootless podman the default root→rabbitmq
     # privilege drop left the freshly-written .erlang.cookie unreadable (eacces); starting as 999
@@ -265,7 +265,7 @@ services:
       retries: 20      
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2
+    image: quay.io/keycloak/keycloak:26.8.3
     command: ["start-dev", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin

@@ -47,7 +47,7 @@ spec:
             - { mountPath: /var/log/gateway, name: gateway-logs }
           resources: {{- toYaml .Values.gateway.resources | nindent 12 }}
         - name: fluent-bit
-          image: {{ .Values.gateway.fluentBitImage }}
+          image: {{ .Values.gateway.fluentBit.image }}
           imagePullPolicy: IfNotPresent
           volumeMounts:
             - { mountPath: /fluent-bit/etc, name: fluent-bit-conf }

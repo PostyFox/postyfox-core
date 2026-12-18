@@ -369,7 +369,6 @@ Volumes (named per stack):
 Tunables (in `.env`):
 
 ```
-VAULT_VERSION=2.2.2     # Vault image tag
 VAULT_KEY_SHARES=5       # Shamir key shares generated on first init
 VAULT_KEY_THRESHOLD=3    # shares required to unseal
 VAULT_ROLE_ID=...        # AppRole RoleId, pinned by vault-init, used by the app
@@ -405,17 +404,15 @@ When bumping one, update all of these in the same change:
 | Postgres (pgautoupgrade) | ✓ | ✓ | `postgres.image` | |
 | RabbitMQ | ✓ | ✓ | `rabbitmq.image` | |
 | Valkey | ✓ | ✓ | `redis.image` | |
-| Vault | ✓ | `VAULT_VERSION` default | `vault.image` | `VAULT_VERSION` in `.env*.example`, the dev/prod server `.env`, and the Vault section below |
+| Vault | ✓ | ✓ | `vault.image` | |
 | OTel collector | ✓ | ✓ | `otelCollector.image` | |
 | nginx (gateway) | ✓ | ✓ | `gateway.image` | postyfox-frontend `Dockerfile` (SPA runtime stage) |
-| Fluent Bit | | ✓ | `gateway.fluentBitImage` | |
+| Fluent Bit | | ✓ | `gateway.fluentBit.image` | |
 | oauth2-proxy | ✓ | ✓ | `oauth2Proxy.image` | |
 | FlareSolverr (Cloudflare solver) | ✓ (`cf-solver` profile) | ✓ | `services.connectorsNode.cfSolver.image` | |
 | Keycloak, RustFS | ✓ (local only) | | | external in dev/prod |
 
-Deploys never touch the server-side `.env`, so a version set there (e.g. `VAULT_VERSION`) overrides
-the compose default until edited by hand on the host. Dependabot does not track these images.
-Check them when bumping any one: `grep -rnE 'image:|VAULT_VERSION|fluentBitImage' deploy/`.
+Dependabot tracks these images. Check them all when bumping any one: `grep -rn 'image:' deploy/`.
 
 ## Kubernetes / Helm (Production)
 
