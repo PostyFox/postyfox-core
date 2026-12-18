@@ -301,8 +301,8 @@ why it is opt-in per target.
   (Business Login tokens are scoped to one IG user).
 - `deliver` **requires at least one media item** (Instagram has no text-only post type) and
   publishes via the create-container-then-publish flow: a single image/video container, or one
-  child container per item plus a parent `CAROUSEL` container for several. Video containers are
-  polled until Instagram finishes processing them before publish is attempted. Unlike every other
+  child container per item plus a parent `CAROUSEL` container for several. Every container is
+  polled until Instagram finishes processing it before it is used or published. Unlike every other
   connector here, Instagram fetches media **by URL** rather than accepting a direct upload, so
   normalised bytes are written to the object store's `instagram-staging` container
   (`MediaStore.put`) and served anonymously by core-api at

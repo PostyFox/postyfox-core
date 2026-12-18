@@ -42,7 +42,7 @@ const ctx: ConnectorContext = {
 };
 
 function buildConnector(store?: MediaStore): InstagramConnector {
-  // videoPollIntervalMs: 0 — tests don't wait out real video-processing polls.
+  // pollIntervalMs: 0, so tests don't wait out real container-processing polls.
   return new InstagramConnector(app, store ?? fakeMediaStore(Buffer.from("fake-image-bytes")), 0, "https://app.example/");
 }
 
@@ -122,6 +122,7 @@ test("instagram deliver rejects a post with no media", async () => {
 test("instagram deliver publishes a single image and stages + cleans up the object", async () => {
   const store = fakeMediaStore(Buffer.from("fake-image-bytes"));
   const calls: string[] = [];
+  let polls = 0;
   const result = await withFetch(
     (url, init) => {
       calls.push(`${init?.method ?? "GET"} ${url.pathname}`);
@@ -132,6 +133,7 @@ test("instagram deliver publishes a single image and stages + cleans up the obje
         assert.match(imageUrl, /^https:\/\/app\.example\/api\/media\/staged\/[0-9a-f-]{36}\.jpg$/);
         return json({ id: "container-1" });
       }
+      if (url.pathname === "/container-1") return json({ status_code: ++polls < 2 ? "IN_PROGRESS" : "FINISHED" });
       if (url.pathname === "/ig1/media_publish") return json({ id: "published-1" });
       if (url.pathname === "/published-1") return json({ permalink: "https://instagram.com/p/xyz" });
       throw new Error(`unexpected request: ${url}`);
@@ -147,7 +149,13 @@ test("instagram deliver publishes a single image and stages + cleans up the obje
   assert.equal(store.puts[0].contentType, "image/jpeg");
   // The staged object is always cleaned up, success or failure.
   assert.deepEqual(store.deletes, [{ container: "instagram-staging", key: store.puts[0].key }]);
-  assert.deepEqual(calls, ["POST /ig1/media", "POST /ig1/media_publish", "GET /published-1"]);
+  assert.deepEqual(calls, [
+    "POST /ig1/media",
+    "GET /container-1",
+    "GET /container-1",
+    "POST /ig1/media_publish",
+    "GET /published-1",
+  ]);
 });
 
 test("instagram deliver publishes a carousel for several images", async () => {
@@ -160,18 +168,27 @@ test("instagram deliver publishes a carousel for several images", async () => {
     ],
   };
   let childCount = 0;
+  const finished: string[] = [];
   const result = await withFetch(
     (url, init) => {
       if (url.pathname === "/ig1/media" && init?.method === "POST") {
         const body = new URLSearchParams(init.body as string);
         if (body.get("media_type") === "CAROUSEL") {
           assert.equal(body.get("children"), "child-0,child-1");
+          assert.deepEqual(finished, ["child-0", "child-1"]);
           return json({ id: "carousel-1" });
         }
         const id = `child-${childCount++}`;
         return json({ id });
       }
-      if (url.pathname === "/ig1/media_publish") return json({ id: "published-1" });
+      if (/^\/(child-\d|carousel-1)$/.test(url.pathname)) {
+        finished.push(url.pathname.slice(1));
+        return json({ status_code: "FINISHED" });
+      }
+      if (url.pathname === "/ig1/media_publish") {
+        assert.equal(finished.at(-1), "carousel-1");
+        return json({ id: "published-1" });
+      }
       if (url.pathname === "/published-1") return json({});
       throw new Error(`unexpected request: ${url}`);
     },
@@ -212,6 +229,21 @@ test("instagram deliver polls a video container until FINISHED before publishing
 
   assert.equal(result.success, true);
   assert.ok(polls >= 2);
+});
+
+test("instagram deliver never publishes an image Meta failed to process", async () => {
+  const store = fakeMediaStore(Buffer.from("fake-image-bytes"));
+  const result = await withFetch(
+    (url) => {
+      if (url.pathname === "/ig1/media") return json({ id: "container-1" });
+      if (url.pathname === "/container-1") return json({ status_code: "ERROR" });
+      throw new Error(`unexpected request: ${url}`);
+    },
+    () => buildConnector(store).deliver(ctx, mediaPost),
+  );
+  assert.equal(result.success, false);
+  assert.match(result.error ?? "", /media processing failed \(ERROR\)/);
+  assert.equal(store.deletes.length, 1);
 });
 
 test("instagram deliver fails without staging anything when PUBLIC_BASE_URL is unset", async () => {
@@ -340,6 +372,7 @@ test("instagram deliver pads an out-of-range image when the author chose padding
   const result = await withFetch(
     (url) => {
       if (url.pathname === "/ig1/media") return json({ id: "container-1" });
+      if (url.pathname === "/container-1") return json({ status_code: "FINISHED" });
       if (url.pathname === "/ig1/media_publish") return json({ id: "published-1" });
       if (url.pathname === "/published-1") return json({ permalink: "https://instagram.com/p/xyz" });
       throw new Error(`unexpected request: ${url}`);
