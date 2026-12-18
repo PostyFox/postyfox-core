@@ -33,7 +33,7 @@ jobs:
     uses: aneillans/github-templates/.github/workflows/node-ci.yml@v1
     with:
       working_directory: src/connectors-node
-      node_version: "26"
+      node_version: "26.15.1"
 
   connect-client:
     runs-on: ubuntu-latest
@@ -43,7 +43,7 @@ jobs:
         with:
           # no lockfile here
           cache: ""
-          node-version: "26"
+          node-version: "26.15.1"
       - run: node clients/postyfox-connect/scripts/validate.mjs
       - run: node --check clients/postyfox-connect/browser-extension/popup.js
       - run: node clients/postyfox-connect/scripts/smoke.mjs
