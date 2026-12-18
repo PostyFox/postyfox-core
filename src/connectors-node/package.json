@@ -4,7 +4,7 @@
   "description": "PostyFox Node delivery connectors for Bluesky, Tumblr, FurAffinity, Toyhouse, X, Instagram and Fediverse platforms.",
   "type": "module",
   "engines": {
-    "node": ">=26"
+    "node": ">=26.15.1"
   },
   "scripts": {
     "build": "tsc",
