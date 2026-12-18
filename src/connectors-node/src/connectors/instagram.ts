@@ -18,8 +18,8 @@ import type {
 } from "../types.js";
 
 const GRAPH_URL = "https://graph.instagram.com";
-const VIDEO_POLL_INTERVAL_MS = 3000;
-const VIDEO_POLL_TIMEOUT_MS = 5 * 60 * 1000;
+const CONTAINER_POLL_INTERVAL_MS = 3000;
+const CONTAINER_POLL_TIMEOUT_MS = 5 * 60 * 1000;
 /**
  * Container the connector stages normalised bytes in so Instagram can fetch them by URL. core-api
  * serves it anonymously at /api/media/staged/{key} (MediaContainers.Staging), so the object store
@@ -75,8 +75,8 @@ export class InstagramConnector implements Connector {
   constructor(
     private readonly app?: InstagramAppCredentials,
     private readonly mediaStore: MediaStore = mediaStoreFromEnv(),
-    /** Injectable so tests don't wait out real video-processing polls. */
-    private readonly videoPollIntervalMs: number = VIDEO_POLL_INTERVAL_MS,
+    /** Injectable so tests don't wait out real container-processing polls. */
+    private readonly pollIntervalMs: number = CONTAINER_POLL_INTERVAL_MS,
     /** Public origin Meta fetches staged media from (the same one OAuth callbacks use). */
     private readonly publicBaseUrl: string | undefined = process.env.PUBLIC_BASE_URL,
   ) {
@@ -145,6 +145,8 @@ export class InstagramConnector implements Connector {
         for (const item of media) {
           childIds.push(await this.createItemContainer(secret, item, staged, undefined, /* carousel item */ true));
         }
+        // Created first, then awaited, so Meta processes them side by side.
+        for (const id of childIds) await this.waitForContainer(secret, id);
         const carousel = (await graphFetch(
           `/${secret.IgUserId}/media`,
           { media_type: "CAROUSEL", children: childIds.join(","), caption, access_token: secret.AccessToken },
@@ -152,6 +154,7 @@ export class InstagramConnector implements Connector {
         )) as MediaContainer;
         creationId = carousel.id;
       }
+      await this.waitForContainer(secret, creationId);
 
       const publishResult = (await graphFetch(
         `/${secret.IgUserId}/media_publish`,
@@ -208,13 +211,15 @@ export class InstagramConnector implements Connector {
     if (caption !== undefined) params.caption = caption;
 
     const container = (await graphFetch(`/${secret.IgUserId}/media`, params, "POST")) as MediaContainer;
-    if (isVideo) await this.waitForVideoProcessing(secret, container.id);
     return container.id;
   }
 
-  /** Video containers process asynchronously; publish fails until status_code is FINISHED. */
-  private async waitForVideoProcessing(secret: InstagramSecret, containerId: string): Promise<void> {
-    const deadline = Date.now() + VIDEO_POLL_TIMEOUT_MS;
+  /**
+   * Meta fetches and processes every container (image, video and carousel) asynchronously; using one
+   * before its status_code is FINISHED fails with error 9007 "Media ID is not available".
+   */
+  private async waitForContainer(secret: InstagramSecret, containerId: string): Promise<void> {
+    const deadline = Date.now() + CONTAINER_POLL_TIMEOUT_MS;
     while (Date.now() < deadline) {
       const status = (await graphFetch(`/${containerId}`, {
         fields: "status_code",
@@ -222,11 +227,11 @@ export class InstagramConnector implements Connector {
       })) as { status_code?: string };
       if (status.status_code === "FINISHED") return;
       if (status.status_code === "ERROR" || status.status_code === "EXPIRED") {
-        throw new Error(`Instagram video processing failed (${status.status_code})`);
+        throw new Error(`Instagram media processing failed (${status.status_code})`);
       }
-      await new Promise((resolve) => setTimeout(resolve, this.videoPollIntervalMs));
+      await new Promise((resolve) => setTimeout(resolve, this.pollIntervalMs));
     }
-    throw new Error("Instagram video processing timed out");
+    throw new Error("Instagram media processing timed out");
   }
 
   /** Best-effort permalink lookup; delivery has already succeeded regardless of this outcome. */
