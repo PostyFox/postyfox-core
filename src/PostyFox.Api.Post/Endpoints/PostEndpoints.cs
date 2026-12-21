@@ -45,6 +45,29 @@ public static class PostEndpoints
         .WithDescription("Returns the user's posts newest-first (id, title, aggregated status, target counts), bounded by the retention window. Pass `filter=active` for only the posts still being processed. `limit` is clamped to 1..200 (default 50).")
         .Produces<IReadOnlyList<PostSummaryDto>>();
 
+        group.MapGet("comments", async (
+                ClaimsPrincipal user, CommentInboxService svc, CancellationToken ct,
+                string? platform = null, Guid? postId = null, int offset = 0, int limit = 50) =>
+            Results.Ok(await svc.ListAsync(user.UserId()!, user.CallerUserId()!, platform, postId, offset, limit, ct)))
+        .WithSummary("List comments across posts")
+        .WithDescription("Returns the comments read back from every platform on the user's posts, most recently fetched first. Narrow with `platform` and `postId`. `limit` is clamped to 1..200 (default 50). Comments with a `fetchedAt` after `viewedAt` are unread; listing doesn't mark them read.")
+        .Produces<CommentInboxDto>();
+
+        group.MapGet("comments/unread", async (ClaimsPrincipal user, CommentInboxService svc, CancellationToken ct) =>
+            Results.Ok(new UnreadCommentsDto(await svc.CountUnreadAsync(user.UserId()!, user.CallerUserId()!, ct))))
+        .WithSummary("Count unread comments")
+        .WithDescription("Returns how many comments were fetched since the caller last marked them read.")
+        .Produces<UnreadCommentsDto>();
+
+        group.MapPost("comments/viewed", async (MarkCommentsViewedRequest body, ClaimsPrincipal user, CommentInboxService svc, CancellationToken ct) =>
+        {
+            await svc.MarkViewedAsync(user.UserId()!, user.CallerUserId()!, body.UpTo, ct);
+            return Results.NoContent();
+        })
+        .WithSummary("Mark comments read")
+        .WithDescription("Marks every comment fetched up to `upTo` as read: pass the list's `newestFetchedAt`. Kept per person, so someone acting as another account doesn't clear its owner's unread count.")
+        .Produces(StatusCodes.Status204NoContent);
+
         group.MapGet("{id:guid}", async (Guid id, ClaimsPrincipal user, PostStatusService svc, CancellationToken ct) =>
             await svc.GetAsync(user.UserId()!, id, ct) is { } dto ? Results.Ok(dto) : Results.NotFound())
         .WithSummary("Get post status")

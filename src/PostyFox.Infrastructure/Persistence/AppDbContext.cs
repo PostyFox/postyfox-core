@@ -21,6 +21,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<PostTarget> PostTargets => Set<PostTarget>();
     public DbSet<PostTargetAutomation> PostTargetAutomations => Set<PostTargetAutomation>();
     public DbSet<PostTargetComment> PostTargetComments => Set<PostTargetComment>();
+    public DbSet<CommentView> CommentViews => Set<CommentView>();
     public DbSet<Sequence> Sequences => Set<Sequence>();
     public DbSet<PostFollowUp> PostFollowUps => Set<PostFollowUp>();
     public DbSet<WebhookDedupe> WebhookDedupes => Set<WebhookDedupe>();
@@ -156,6 +157,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Url).HasMaxLength(2048);
             e.HasOne(x => x.PostTarget).WithMany(x => x.Comments)
                 .HasForeignKey(x => x.PostTargetId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<CommentView>(e =>
+        {
+            e.ToTable("comment_views");
+            e.HasKey(x => new { x.UserId, x.ViewerUserId });
         });
 
         b.Entity<PostTargetAutomation>(e =>
