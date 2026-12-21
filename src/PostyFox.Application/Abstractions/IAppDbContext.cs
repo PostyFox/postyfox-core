@@ -24,6 +24,7 @@ public interface IAppDbContext
     DbSet<PostTarget> PostTargets { get; }
     DbSet<PostTargetAutomation> PostTargetAutomations { get; }
     DbSet<PostTargetComment> PostTargetComments { get; }
+    DbSet<CommentView> CommentViews { get; }
     DbSet<Sequence> Sequences { get; }
     DbSet<PostFollowUp> PostFollowUps { get; }
     DbSet<WebhookDedupe> WebhookDedupes { get; }

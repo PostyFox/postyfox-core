@@ -363,6 +363,32 @@ public sealed record PostTargetStatusDto(
 
 /// <summary>A comment someone left on a delivered target (see <see cref="Domain.Entities.PostTargetComment"/>).</summary>
 public sealed record PostTargetCommentDto(Guid Id, string AuthorName, string? AuthorUrl, string Text, string? Url, DateTimeOffset? PostedAt);
+
+/// <summary>A page of the comments across all of a user's posts, most recently fetched first.</summary>
+public sealed record CommentInboxDto(
+    IReadOnlyList<CommentInboxItemDto> Items,
+    /// <summary>How many comments match the filters, across every page.</summary>
+    int Total,
+    /// <summary>Comments fetched after this are unread; null when the caller has never marked any read.</summary>
+    DateTimeOffset? ViewedAt,
+    /// <summary>The newest fetch time regardless of filters: what to send to mark everything read.</summary>
+    DateTimeOffset? NewestFetchedAt,
+    /// <summary>Every platform with comments, regardless of filters.</summary>
+    IReadOnlyList<string> Platforms,
+    /// <summary>Every post with comments, regardless of filters.</summary>
+    IReadOnlyList<CommentedPostDto> Posts);
+
+public sealed record CommentInboxItemDto(
+    Guid Id, Guid PostId, string PostTitle, string Platform, string AuthorName, string? AuthorUrl, string Text, string? Url,
+    DateTimeOffset? PostedAt, DateTimeOffset FetchedAt);
+
+public sealed record CommentedPostDto(Guid PostId, string Title);
+
+public sealed record UnreadCommentsDto(int Count);
+
+/// <summary>Body of <c>POST /api/posts/comments/viewed</c>.</summary>
+public sealed record MarkCommentsViewedRequest(DateTimeOffset UpTo);
+
 public sealed record PostStatusDto(Guid PostId, PostRootStatus RootStatus, IReadOnlyList<PostTargetStatusDto> Targets,
     Guid? ParentPostId = null,
     IReadOnlyList<PostFollowUpDto>? FollowUps = null,

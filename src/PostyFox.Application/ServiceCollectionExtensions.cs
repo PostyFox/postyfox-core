@@ -42,6 +42,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PostTargetAutomationService>();
         services.AddScoped<PostFollowUpService>();
         services.AddScoped<CommentPollService>();
+        services.AddScoped<CommentInboxService>();
         services.AddScoped<MediaCopier>();
         services.AddScoped<PostPayloadCleaner>();
         services.AddScoped<PostRetentionService>();

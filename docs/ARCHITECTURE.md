@@ -145,6 +145,7 @@ erDiagram
     user_connectors ||--o{ connector_destinations : exposes
     user_connectors ||--o{ connector_cookie_pairings : "paired by"
     users ||--o{ sequences : owns
+    users ||--o{ comment_views : "comments read by"
     posts ||--o{ post_follow_ups : "followed up by"
     posts ||--o{ posts : "parent of"
     posts ||--o{ post_targets : "fans out to"
@@ -218,6 +219,12 @@ erDiagram
         string AuthorName
         string Text
         datetime PostedAt
+        datetime FetchedAt
+    }
+    comment_views {
+        string UserId PK "account"
+        string ViewerUserId PK "person reading"
+        datetime ViewedAt
     }
     sequences {
         guid Id PK
@@ -585,6 +592,9 @@ They cascade with their target. Reads use each platform's documented API only: B
 Studiofed's `comments.list`, DeviantArt `/comments/deviation/{id}` (first 50, five deep), and Tumblr's
 notes in `conversation` mode (first page). Tumblr's notes endpoint is capped at 1,000 calls an hour and
 5,000 a day per consumer key, shared by every user, which is why its watch is a day.
+`GET /api/posts/comments` lists them across all of a user's posts. Unread means fetched after the
+`comment_views` marker, which is kept per person: a delegate reading an account's comments doesn't clear
+the owner's count.
 
 **Threads.** Platforms with `SupportsThreads` (Bluesky, the Fediverse, X) offer a `Thread` post
 option. With it set, a body over the cap is split by the template engine. The cap is the account's live
