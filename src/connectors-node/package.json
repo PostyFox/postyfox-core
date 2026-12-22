@@ -36,7 +36,7 @@
     "@types/fluent-ffmpeg": "^2.1.28",
     "@types/node": "^26.6.12",
     "tsx": "^4.23.16",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "overrides": {
     "axios": "1.22.0",
