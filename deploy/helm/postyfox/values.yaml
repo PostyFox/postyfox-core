@@ -220,7 +220,7 @@ redis:
 # ---------------------------------------------------------------------------------------------
 vault:
   enabled: true
-  image: "hashicorp/vault:2.2.2"
+  image: "hashicorp/vault:2.2.3"
   keyShares: 5
   keyThreshold: 3
   appRoleName: "postyfox"
