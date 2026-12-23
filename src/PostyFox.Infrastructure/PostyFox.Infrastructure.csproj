@@ -21,7 +21,7 @@
     <PackageReference Include="aneillans.adapters-secrets.HashiCorpVault" Version="1.2.32" />
     <PackageReference Include="aneillans.adapters-secrets.Infisical" Version="1.2.32" />
     <PackageReference Include="aneillans.adapters-secrets.InMemory" Version="1.2.32" />
-    <PackageReference Include="AWSSDK.S3" Version="4.1.4.3" />
+    <PackageReference Include="AWSSDK.S3" Version="4.1.100.2" />
     <PackageReference Include="FFMpegCore" Version="6.0.0" />
     <PackageReference Include="SixLabors.ImageSharp" Version="4.1.4" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1">
@@ -32,8 +32,8 @@
     <PackageReference Include="Microsoft.Extensions.Http" Version="11.0.1" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
     <PackageReference Include="OpenTelemetry" Version="1.22.0" />
-    <PackageReference Include="RabbitMQ.Client" Version="7.3.0" />
-    <PackageReference Include="WTelegramClient" Version="4.4.13" />
+    <PackageReference Include="RabbitMQ.Client" Version="7.3.1" />
+    <PackageReference Include="WTelegramClient" Version="4.4.14" />
   </ItemGroup>
 
   <PropertyGroup>
