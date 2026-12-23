@@ -145,7 +145,7 @@ services:
   # HashiCorp Vault: file storage backend + Shamir seal. Stays on the internal network (never
   # publishes a host port, same rule as the APIs). Initialised + auto-unsealed by `vault-init`.
   vault:
-    image: hashicorp/vault:2.2.2
+    image: hashicorp/vault:2.2.3
     command: ["vault", "server", "-config=/vault/config/vault.hcl"]
     environment:
       VAULT_ADDR: "http://127.0.0.1:8200"
@@ -167,7 +167,7 @@ services:
   # unseal keys + root token to the `vaultkeys` volume; thereafter it watches Vault and re-applies
   # the saved keys whenever it is sealed, so the stack comes up unsealed unattended.
   vault-init:
-    image: hashicorp/vault:2.2.2
+    image: hashicorp/vault:2.2.3
     entrypoint: ["/bin/sh", "/usr/local/bin/vault-bootstrap.sh"]
     # Vault 1.x images ran this as root, leaving /vault/init/init.json root-owned (0600). 2.x images
     # default to the `vault` user, which can't read it and never unseals. Root keeps both readable.

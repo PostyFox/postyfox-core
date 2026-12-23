@@ -113,7 +113,7 @@ services:
   # at `secret/` — so unlike docker-compose.server.yml's vault there's no vault-init bootstrap
   # sidecar or AppRole provisioning step needed. Not for anything you'd mind losing on `down -v`.
   vault:
-    image: "hashicorp/vault:2.2.2"
+    image: "hashicorp/vault:2.2.3"
     command: ["server", "-dev", "-dev-root-token-id=postyfox-dev-root-token"]
     environment:
       # The `vault` CLI defaults to https://127.0.0.1:8200 without this — needed for the
