@@ -38,6 +38,7 @@ updates:
     directories:
       - "/"
       - "/src/connectors-node"
+      - "/deploy/cf-solver"
       - "/deploy/helm/postyfox"
       - "/testing-platforms/akkoma"
       - "/testing-platforms/discord-webhook"

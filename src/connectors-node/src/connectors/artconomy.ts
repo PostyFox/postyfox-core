@@ -1,5 +1,5 @@
 import { basename, extname } from "node:path";
-import { describeError } from "./errors.js";
+import { describeError, solverDeliveryFailure } from "./errors.js";
 import { mediaStoreFromEnv, type MediaStore } from "../media-store.js";
 import { ARTCONOMY_SPEC, limitsFromSpec } from "../media/specs.js";
 import { fetchMedia, withVideoAsGif, type VideoAsGifConfig } from "../media/video-as-gif.js";
@@ -130,7 +130,7 @@ export class ArtconomyConnector implements Connector {
       const account = await this.requireAccount(session);
       return await this.postSubmission(session, csrfToken, account, post, title, tags, rating, config);
     } catch (error) {
-      return { success: false, error: describeError(error) };
+      return solverDeliveryFailure(error);
     }
   }
 

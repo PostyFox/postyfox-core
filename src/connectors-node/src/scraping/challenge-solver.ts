@@ -27,6 +27,10 @@ export interface ChallengeSolver {
   reset(origin: string): Promise<void>;
 }
 
+/** Cloudflare accepted the solver's clicks but kept challenging: it distrusts this egress, so retrying
+ * soon only repeats it. */
+export class ChallengeLoopError extends Error {}
+
 interface FlareSolverrResponse {
   status?: string;
   message?: string;
@@ -127,6 +131,9 @@ export class FlareSolverrChallengeSolver implements ChallengeSolver {
     } catch {
       throw new Error(`Cloudflare challenge solver returned HTTP ${response.status} without JSON`);
     }
+    // Raised by our patched build (deploy/cf-solver/patch.py).
+    if (payload.status !== "ok" && payload.message?.includes("keeps re-challenging"))
+      throw new ChallengeLoopError(`Cloudflare challenge solver failed: ${payload.message}`);
     if (payload.status !== "ok")
       throw new Error(`Cloudflare challenge solver failed: ${payload.message ?? `HTTP ${response.status}`}`);
 

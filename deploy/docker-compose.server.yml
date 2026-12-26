@@ -236,7 +236,8 @@ services:
   # shares the host's egress, so a single solver serves all connectors-node replicas. Internal
   # network only: never publish its port, it fetches any URL it is given.
   cf-solver:
-    image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
+    # v3.5.2 plus our patches, built from deploy/cf-solver.
+    image: packages.neillans.co.uk/docker/flaresolverr:v3.5.2-pr1841-2
     environment:
       LOG_LEVEL: "info"
       # Skip images/CSS/fonts: challenges still solve, and each browser uses about half the memory.

@@ -138,7 +138,7 @@ public sealed class HttpConnector(
                 })
             }
         };
-        var res = await PostAsync("deliver", payload, ct);
+        var res = await PostAsync("deliver", payload, ct, timeoutSeconds: _opts.DeliveryTimeoutSeconds);
         if (res is null) return DeliveryResult.Fail("connectors-node unavailable");
         await PersistRefreshedSecretAsync(context, res.Value, ct);
         var success = res.Value.TryGetProperty("success", out var s) && s.GetBoolean();
@@ -160,7 +160,7 @@ public sealed class HttpConnector(
     public async Task<DeliveryResult> RepostAsync(ConnectorContext context, string externalId, string? sourceUrl = null, CancellationToken ct = default)
     {
         var payload = new { context = await CtxAsync(context, ct), externalId, sourceUrl };
-        var res = await PostAsync("repost", payload, ct);
+        var res = await PostAsync("repost", payload, ct, timeoutSeconds: _opts.DeliveryTimeoutSeconds);
         if (res is null) return DeliveryResult.Fail("connectors-node unavailable");
         await PersistRefreshedSecretAsync(context, res.Value, ct);
         var success = res.Value.TryGetProperty("success", out var s) && s.GetBoolean();
@@ -178,7 +178,7 @@ public sealed class HttpConnector(
     public async Task<bool> DeleteRemoteAsync(ConnectorContext context, string externalId, CancellationToken ct = default)
     {
         var payload = new { context = await CtxAsync(context, ct), externalId };
-        var res = await PostAsync("delete", payload, ct);
+        var res = await PostAsync("delete", payload, ct, timeoutSeconds: _opts.DeliveryTimeoutSeconds);
         if (res is null) return false;
         await PersistRefreshedSecretAsync(context, res.Value, ct);
         return res.Value.TryGetProperty("success", out var s) && s.GetBoolean();
@@ -259,7 +259,22 @@ public sealed class HttpConnector(
             .ConnectorCredentialsJsonAsync(platform, ct);
     }
 
-    private async Task<JsonElement?> PostAsync(string op, object body, CancellationToken ct, bool warnOnFailure = true)
+    private async Task<JsonElement?> PostAsync(string op, object body, CancellationToken ct, bool warnOnFailure = true, int? timeoutSeconds = null)
+    {
+        var limit = TimeSpan.FromSeconds(timeoutSeconds ?? _opts.TimeoutSeconds);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(limit);
+        try
+        {
+            return await SendAsync(op, body, warnOnFailure, timeout.Token);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            throw new TimeoutException($"connectors-node did not finish {op} for {platform} within {limit.TotalSeconds:0}s", ex);
+        }
+    }
+
+    private async Task<JsonElement?> SendAsync(string op, object body, bool warnOnFailure, CancellationToken ct)
     {
         var client = httpFactory.CreateClient(nameof(HttpConnector));
         var req = new HttpRequestMessage(HttpMethod.Post, $"{_opts.BaseUrl.TrimEnd('/')}/connectors/{platform}/{op}")
