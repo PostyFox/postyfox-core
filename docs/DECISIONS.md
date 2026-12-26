@@ -348,6 +348,13 @@ keeps the clearance and drops an idle browser from ~170% CPU to near zero.
 The clearance cache is process-local, because a clearance is tied to the process's egress.
 rettiwt-api's errors keep only the HTTP status, so X checks x.com for a challenge after a 403 before
 solving, and a retried delivery re-uploads its media.
+HttpConnector waits up to `NodeConnectors__DeliveryTimeoutSeconds` (600s) for deliver, repost and
+delete, so the worker does not retry while a solve is still running.
+`deploy/cf-solver` builds v3.5.2 with FlareSolverr/FlareSolverr#1841, which waits for the Turnstile
+checkbox before clicking it. It is pushed by hand to `packages.neillans.co.uk/docker/flaresolverr`, and
+the chart and compose files use it. It did not get FurAffinity past the challenge from k3s-node1
+(2026-12-26): Cloudflare accepted each click and challenged again. The build therefore gives up after three
+such clicks, and connectors-node fails that delivery without retries, so it does not hold up other posts.
 
 **Trade-off.** Delivery works with the user's browser offline and survives scaling and rescheduling
 with no pinned egress, at the cost of Chromium in every connectors-node pod (~300MB per solved site with media loading

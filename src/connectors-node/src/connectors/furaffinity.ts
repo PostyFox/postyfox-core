@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 import { parse } from "node-html-parser";
 import sharp from "sharp";
-import { describeError } from "./errors.js";
+import { describeError, solverDeliveryFailure } from "./errors.js";
 import { mediaStoreFromEnv, type MediaStore } from "../media-store.js";
 import { normalizeMedia } from "../media/normalize.js";
 import { FURAFFINITY_SPEC, limitsFromSpec } from "../media/specs.js";
@@ -202,7 +202,7 @@ export class FurAffinityConnector implements Connector {
         return { success: true, externalId, externalUrl };
       });
     } catch (error) {
-      return { success: false, error: describeError(error) };
+      return solverDeliveryFailure(error);
     }
   }
 
@@ -245,7 +245,7 @@ export class FurAffinityConnector implements Connector {
       if (!externalId) throw new Error("FurAffinity did not confirm the journal");
       return { success: true, externalId, externalUrl: posted.url };
     } catch (error) {
-      return { success: false, error: describeError(error) };
+      return solverDeliveryFailure(error);
     }
   }
 

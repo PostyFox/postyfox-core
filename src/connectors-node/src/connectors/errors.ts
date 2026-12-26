@@ -1,3 +1,6 @@
+import { ChallengeLoopError } from "../scraping/challenge-solver.js";
+import type { DeliverResult } from "../types.js";
+
 /**
  * Extracts the most actionable message from an error thrown by a connector's HTTP client.
  *
@@ -43,6 +46,15 @@ export function describeError(err: unknown): string {
   }
 
   return err instanceof Error ? err.message : String(err);
+}
+
+/** A failed delivery for connectors behind the Cloudflare solver: a challenge loop is not retried. */
+export function solverDeliveryFailure(err: unknown): DeliverResult {
+  return {
+    success: false,
+    error: describeError(err),
+    ...(err instanceof ChallengeLoopError ? { retryable: false as const } : {}),
+  };
 }
 
 function stringifyDetail(value: unknown): string {

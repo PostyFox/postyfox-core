@@ -409,8 +409,16 @@ When bumping one, update all of these in the same change:
 | nginx (gateway) | ✓ | ✓ | `gateway.image` | postyfox-frontend `Dockerfile` (SPA runtime stage) |
 | Fluent Bit | | ✓ | `gateway.fluentBit.image` | |
 | oauth2-proxy | ✓ | ✓ | `oauth2Proxy.image` | |
-| FlareSolverr (Cloudflare solver) | ✓ (`cf-solver` profile) | ✓ | `services.connectorsNode.cfSolver.image` | |
+| FlareSolverr (Cloudflare solver) | ✓ (`cf-solver` profile) | ✓ | `services.connectorsNode.cfSolver.image` | `deploy/cf-solver/Dockerfile` (base image; rebuild and push) |
 | Keycloak, RustFS | ✓ (local only) | | | external in dev/prod |
+
+FlareSolverr is a patched build that CI does not produce. After changing `deploy/cf-solver`, push it under
+a new tag and update the references above:
+
+```bash
+IMAGE=packages.neillans.co.uk/docker/flaresolverr:<version>-pr1841-<n>
+podman build -t "$IMAGE" deploy/cf-solver && podman push "$IMAGE"
+```
 
 Dependabot tracks these images. Check them all when bumping any one: `grep -rn 'image:' deploy/`.
 

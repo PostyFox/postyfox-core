@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { solverDeliveryFailure } from "../../src/connectors/errors.js";
 import {
+  ChallengeLoopError,
   FlareSolverrChallengeSolver,
   challengeSolverFromEnv,
   type ChallengeSolver,
@@ -93,6 +95,26 @@ test("solver surfaces FlareSolverr errors and parks the session instead of destr
   });
   await assert.rejects(noClearance.solve(ORIGIN), /no clearance/);
   assert.equal(noClearance.cached(ORIGIN), undefined);
+});
+
+test("a challenge loop fails the delivery without a retry; other solver errors stay retryable", async () => {
+  const failWith = async (message: string) => {
+    const solver = new FlareSolverrChallengeSolver("http://localhost:8191", {
+      fetch: async () => solverReply({ status: "error", message }, 500),
+    });
+    return solver.solve(ORIGIN).then(() => assert.fail("solved"), (error: unknown) => error);
+  };
+
+  const loop = await failWith(
+    "Error: Error solving the challenge. Cloudflare keeps re-challenging after 3 checkbox clicks.",
+  );
+  assert.ok(loop instanceof ChallengeLoopError);
+  assert.equal(solverDeliveryFailure(loop).retryable, false);
+  assert.match(solverDeliveryFailure(loop).error ?? "", /keeps re-challenging/);
+
+  const timeout = await failWith("Error: Error solving the challenge. Timeout after 180.0 seconds.");
+  assert.ok(!(timeout instanceof ChallengeLoopError));
+  assert.equal(solverDeliveryFailure(timeout).retryable, undefined);
 });
 
 test("invalidate leaves a clearance that has already been replaced", async () => {

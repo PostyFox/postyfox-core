@@ -134,7 +134,8 @@ services:
     # paired from the user's browser.
     cfSolver:
       enabled: true
-      image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
+      # v3.5.2 plus our patches, built from deploy/cf-solver.
+      image: packages.neillans.co.uk/docker/flaresolverr:v3.5.2-pr1841-2
       timeoutMs: 180000   # FurAffinity solves observed at 15-95s
       # RAM-backed /tmp for Chromium profiles (~50Mi per session); counts against the memory limit.
       tmpSize: 512Mi

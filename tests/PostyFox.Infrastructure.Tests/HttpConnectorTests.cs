@@ -465,4 +465,46 @@ public class HttpConnectorTests
         Assert.Contains("\"clientId\":\"li-client\"", json);
         Assert.Contains("\"clientSecret\":\"li-secret\"", json);
     }
+
+    [Fact]
+    public async Task Delivery_outlasts_the_interactive_limit()
+    {
+        var connector = Slow(TimeSpan.FromSeconds(2), new() { TimeoutSeconds = 1, DeliveryTimeoutSeconds = 30 });
+
+        Assert.True((await connector.DeliverAsync(Ctx(), Post(), TestContext.Current.CancellationToken)).Success);
+        await Assert.ThrowsAsync<TimeoutException>(() => connector.IsAuthenticatedAsync(Ctx(), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Delivery_past_its_limit_names_the_operation()
+    {
+        var connector = Slow(Timeout.InfiniteTimeSpan, new() { DeliveryTimeoutSeconds = 1 });
+
+        var ex = await Assert.ThrowsAsync<TimeoutException>(() => connector.DeliverAsync(Ctx(), Post(), TestContext.Current.CancellationToken));
+        Assert.Equal("connectors-node did not finish deliver for FurAffinity within 1s", ex.Message);
+    }
+
+    [Fact]
+    public async Task Caller_cancellation_is_not_reported_as_a_timeout()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => Slow(Timeout.InfiniteTimeSpan, new()).DeliverAsync(Ctx(), Post(), cts.Token));
+    }
+
+    private static HttpConnector Slow(TimeSpan delay, NodeConnectorsOptions options) => new(
+        "FurAffinity",
+        new ConnectorDescriptor("FurAffinity", "FurAffinity", true, true, true, null),
+        new StubHttpClientFactory(new SlowHandler(delay)),
+        Options.Create(options),
+        NullLogger<HttpConnector>.Instance);
+
+    private sealed class SlowHandler(TimeSpan delay) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            await Task.Delay(delay, ct);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"success\":true}") };
+        }
+    }
 }

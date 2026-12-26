@@ -1,5 +1,5 @@
 import { Rettiwt } from "rettiwt-api";
-import { describeError } from "./errors.js";
+import { describeError, solverDeliveryFailure } from "./errors.js";
 import { CLEARANCE_COOKIE, challengeSolverFromEnv, type ChallengeSolver, type Clearance } from "../scraping/challenge-solver.js";
 import { isCloudflareChallenge } from "../scraping/cloudflare.js";
 import type { FetchLike } from "../scraping/http.js";
@@ -125,7 +125,7 @@ export class XConnector implements Connector {
       if (!id) throw new Error("X did not return a post id");
       return { success: true, externalId: id, externalUrl: `https://x.com/i/status/${id}` };
     } catch (error) {
-      return { success: false, error: describeError(error) };
+      return solverDeliveryFailure(error);
     }
   }
 

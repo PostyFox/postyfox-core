@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import { parse } from "node-html-parser";
-import { describeError } from "./errors.js";
+import { describeError, solverDeliveryFailure } from "./errors.js";
 import { mediaStoreFromEnv, type MediaStore } from "../media-store.js";
 import { normalizeMedia } from "../media/normalize.js";
 import { limitsFromSpec, TOYHOUSE_SPEC } from "../media/specs.js";
@@ -164,7 +164,7 @@ export class ToyhouseConnector implements Connector {
         return { success: true, externalId, externalUrl: result.url };
       });
     } catch (error) {
-      return { success: false, error: describeError(error) };
+      return solverDeliveryFailure(error);
     }
   }
 

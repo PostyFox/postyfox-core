@@ -125,7 +125,8 @@ public static class ServiceCollectionExtensions
 
         // Bluesky + Tumblr: delegated to the Node connectors service over HTTP
         services.Configure<NodeConnectorsOptions>(config.GetSection(NodeConnectorsOptions.SectionName));
-        services.AddHttpClient(nameof(HttpConnector));
+        // HttpConnector applies its own per-operation limits (NodeConnectorsOptions).
+        services.AddHttpClient(nameof(HttpConnector), c => c.Timeout = Timeout.InfiniteTimeSpan);
         services.AddSingleton<IConnector>(sp => new HttpConnector(
             "BlueSky",
             new ConnectorDescriptor(
