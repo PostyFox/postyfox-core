@@ -88,7 +88,7 @@ test("studiofed oauth registers an app on the instance and sends PKCE and state"
     configJson: JSON.stringify({ InstanceUrl: "photos.example/" }),
   });
 
-  assert.equal(calls[0].url, "https://photos.example/api/v1/apps");
+  assert.equal(calls[0].url, "https://photos.example/api/apps");
   assert.deepEqual(JSON.parse(String(calls[0].body)), {
     client_name: "PostyFox",
     redirect_uris: ["https://pf/cb"],

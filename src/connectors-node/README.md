@@ -441,7 +441,7 @@ why it is opt-in per target.
   options: `Visibility` (`public` by default, `unlisted` or `followers`), `License` (a Studiofed licence
   code; unset uses the account default) and `ContentWarning`.
 - No operational secret: `oauth/request-token` registers PostyFox on the user's server
-  (`POST /api/v1/apps`, scopes `profile write:posts write:boosts`) and sends them to `/oauth/authorize` with PKCE and
+  (`POST /api/apps`, scopes `profile write:posts write:boosts`) and sends them to `/oauth/authorize` with PKCE and
   a random `state`, which is the `requestToken`. `oauth/access-token` swaps the code at `/oauth/token`.
 - `secretJson` → `{ "AccessToken", "RefreshToken", "ExpiresAt", "ClientId", "ClientSecret" }`. Access
   tokens last an hour; refresh tokens are single-use and last 90 days unused. The connector never

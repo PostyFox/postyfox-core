@@ -263,7 +263,7 @@ otelCollector:
 gateway:
   image: "nginx:1.31.11-alpine"
   fluentBit:
-    image: "fluent/fluent-bit:5.2.2"   # key must be named `image` for Dependabot to bump it
+    image: "fluent/fluent-bit:5.2.3"   # key must be named `image` for Dependabot to bump it
   maintenanceMode: false           # set true (or --set during an upgrade) to force a 503 + maintenance page
   # In-cluster Service name (in THIS namespace) of an optionally, separately-deployed frontend/SPA.
   # "/" proxies here when frontend.enabled is true; otherwise "/" falls through to core-api.
