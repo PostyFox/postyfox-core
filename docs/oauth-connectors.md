@@ -287,7 +287,7 @@ per-user secret holds only `{AccessToken, Sns}`.
 ## Operator setup (Studiofed)
 
 **Nothing to configure.** Like the Fediverse connector, the Studiofed connector registers PostyFox on
-the user's server at connect time (`POST /api/v1/apps`), so it needs only the shared callback base
+the user's server at connect time (`POST /api/apps`), so it needs only the shared callback base
 (`OAuth__CallbackBaseUrl` / `PUBLIC_BASE_URL`). The user enters their server URL; the per-user secret
 holds the tokens plus the app's client id and secret, which refreshing needs.
 

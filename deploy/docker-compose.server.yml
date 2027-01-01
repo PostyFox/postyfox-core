@@ -372,7 +372,7 @@ services:
   # (:4319), which routes them to Data Prepper → ss4o_logs-nginx for the nginx integration. Holds
   # NO OpenSearch creds: this host only talks to the collector.
   fluent-bit:
-    image: fluent/fluent-bit:5.2.2
+    image: fluent/fluent-bit:5.2.3
     volumes:
       - ./fluent-bit/fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf:ro
       - gateway-logs:/var/log/gateway:ro
