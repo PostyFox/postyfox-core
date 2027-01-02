@@ -187,4 +187,7 @@
   <data name="PostTitleNotFinished" xml:space="preserve">
     <value>Only a finished post's title can be changed here. Edit a draft instead.</value>
   </data>
+  <data name="ConnectorPlatformFixed" xml:space="preserve">
+    <value>A connector's platform can't be changed. Add a new connector instead.</value>
+  </data>
 </root>
