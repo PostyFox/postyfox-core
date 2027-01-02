@@ -364,3 +364,28 @@ test("the auth check logs its outcome without the updated secret, which the call
   assert.match(log.text(), /"detail":"alice".*is-authenticated: result/);
   assert.doesNotMatch(log.text(), /session-value/);
 });
+
+test("a thrown client error is logged without the request it carries", async () => {
+  const failing: Connector = {
+    ...stubConnector,
+    async deliver() {
+      throw Object.assign(new Error("connect ECONNREFUSED"), {
+        code: "ECONNREFUSED",
+        status: 503,
+        config: { headers: { Authorization: "Bearer token-value" }, data: '{"client_secret":"secret-value"}' },
+      });
+    },
+  };
+  const log = captureLog();
+  const app = buildServer({ registry: new Map([["mastodon", failing]]), logger: { stream: log.stream } });
+  const res = await app.inject({
+    method: "POST",
+    url: "/connectors/mastodon/deliver",
+    payload: { context: { configJson: "{}", secretJson: null }, post: { body: "hi", media: [] } },
+  });
+  await app.close();
+
+  assert.equal(res.statusCode, 502);
+  assert.match(log.text(), /"message":"connect ECONNREFUSED".*"code":"ECONNREFUSED","status":503/);
+  assert.doesNotMatch(log.text(), /token-value|secret-value/);
+});

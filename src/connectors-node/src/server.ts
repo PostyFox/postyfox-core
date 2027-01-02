@@ -37,11 +37,26 @@ interface DeliverBody {
   post: Post;
 }
 
+/** HTTP clients hang the whole request off their errors, so log only what describes the failure. */
+function serializeError(err: Error & { code?: unknown; status?: unknown; statusCode?: unknown }) {
+  return {
+    type: err.name,
+    message: err.message,
+    stack: err.stack ?? "",
+    code: err.code,
+    status: err.status ?? err.statusCode,
+  };
+}
+
 export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   const registry = options.registry ?? createDefaultRegistry();
   const internalToken = options.internalToken;
 
-  const app = Fastify({ logger: options.logger ?? false });
+  const app = Fastify({
+    logger: options.logger
+      ? { ...(options.logger === true ? {} : options.logger), serializers: { err: serializeError } }
+      : false,
+  });
 
   app.register(rateLimit, {
     max: options.rateLimitMax ?? 600,
