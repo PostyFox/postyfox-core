@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using PostyFox.Domain.Entities;
+using PostyFox.Infrastructure.Connectors;
 
 namespace PostyFox.Infrastructure.Persistence;
 
@@ -16,9 +17,12 @@ public static class ServiceDefinitionSeeder
     // enforces the validation keys authoritatively (see ConfigSchemaValidator). Adding/changing a
     // field's behaviour is a server-only change: the client needs no edits.
 
-    private const string DiscordSchema = """
+    // The URL carries its own token, so it is kept with the secrets.
+    private const string DiscordSecureSchema = $$"""
         { "Webhook": {
-            "label": "Webhook URL", "type": "url", "required": true,
+            "label": "Webhook URL", "type": "password", "required": true,
+            "pattern": "{{DiscordWebhook.Pattern}}",
+            "message": "Enter the webhook URL as copied from Discord.",
             "placeholder": "https://discord.com/api/webhooks/…",
             "help": "Server Settings → Integrations → Webhooks → New Webhook → Copy URL.",
             "link": { "href": "https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks", "text": "How to create a webhook" }
@@ -148,7 +152,7 @@ public static class ServiceDefinitionSeeder
     public static readonly ServiceDefinition[] Definitions =
     [
         new() { Id = "DiscordWH", Name = "Discord Web Hook", Platform = "DiscordWH", Enabled = true,
-                ConfigSchema = DiscordSchema },
+                ConfigSchema = "{}", SecureConfigSchema = DiscordSecureSchema },
         new() { Id = "Telegram", Name = "Telegram", Platform = "Telegram", Enabled = true,
                 ConfigSchema = TelegramSchema },
         new() { Id = "BlueSky", Name = "BlueSky", Platform = "BlueSky", Enabled = true,

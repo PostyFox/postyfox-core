@@ -5,9 +5,9 @@ namespace PostyFox.Infrastructure.Connectors;
 /// <summary>The parts of a Discord webhook URL. Requests are built from these, never from the URL as entered.</summary>
 internal sealed partial record DiscordWebhook(string Id, string Token, string? ThreadId)
 {
-    /// <summary>Also the "Webhook" field's pattern in the service definition, so it has to suit JavaScript too.</summary>
+    /// <summary>Also the "Webhook" field's pattern in the service definition, so it has to suit JavaScript and JSON too.</summary>
     public const string Pattern =
-        @"^https://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/api/(?:v[0-9]+/)?webhooks/([0-9]+)/([A-Za-z0-9_-]+)/?(?:\?.*)?$";
+        "^https://(?:(?:ptb|canary)[.])?discord(?:app)?[.]com/api/(?:v[0-9]+/)?webhooks/([0-9]+)/([A-Za-z0-9_-]+)/?(?:[?].*)?$";
 
     public static DiscordWebhook? Parse(string? url)
     {
