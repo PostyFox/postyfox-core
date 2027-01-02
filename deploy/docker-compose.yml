@@ -44,6 +44,8 @@ x-dotnet-env: &dotnet-env
   Auth__Oidc__Audience: "oauth2-proxy"
   NodeConnectors__BaseUrl: "http://connectors-node:8090"
   NodeConnectors__InternalToken: "postyfox-internal-dev-token"
+  # Where Discord webhooks are called; see testing-platforms/discord-webhook to use the mock.
+  Discord__BaseUrl: "${DISCORD_BASE_URL:-https://discord.com}"
   # Reported by GET /api/media/limits for client-side upload validation; must match the gateway's
   # client_max_body_size for /api/media (./gateway/conf.d/routes/10-apis.conf) — kept in sync by hand.
   Media__MaxUploadSizeBytes: "31457280"
