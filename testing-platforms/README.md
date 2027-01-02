@@ -62,6 +62,9 @@ After that, the hostname resolves correctly from both your browser and every con
 can use it as the connector's Instance/Webhook URL for any stack in this folder. Plain
 `http://localhost:PORT` still works fine for just browsing a platform's own UI directly.
 
+`deploy/docker-compose.yml` sets `ALLOW_PRIVATE_INSTANCES` on `connectors-node`, without which it only
+connects to public https instances. Set it yourself if you run `connectors-node` another way.
+
 ## Conventions shared by every stack
 
 - **Isolated per platform.** Each folder is its own Compose project (own network, own volumes) so

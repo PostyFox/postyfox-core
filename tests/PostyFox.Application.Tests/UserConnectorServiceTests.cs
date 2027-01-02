@@ -142,6 +142,68 @@ public class UserConnectorServiceTests
     }
 
     [Fact]
+    public async Task Upsert_refuses_to_move_a_connector_to_another_platform()
+    {
+        using var db = TestDbContext.Create();
+        SeedDefinition(db);
+        db.ServiceDefinitions.Add(new ServiceDefinition { Id = "Mastodon", Name = "Mastodon", Platform = "Mastodon", Enabled = true });
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var (svc, _) = New(db);
+        var created = await svc.UpsertAsync("u1", new UserConnectorUpsertRequest(null, "DiscordWH", "D", "{}", "{\"token\":\"abc\"}", true), TestContext.Current.CancellationToken);
+
+        await Assert.ThrowsAsync<ConnectorValidationException>(() =>
+            svc.UpsertAsync("u1", new UserConnectorUpsertRequest(created!.Id, "Mastodon", "D", "{}", null, true), TestContext.Current.CancellationToken));
+
+        Assert.Equal("DiscordWH", (await svc.GetAsync("u1", created!.Id, TestContext.Current.CancellationToken))!.ServiceDefinitionId);
+    }
+
+    private static async Task<(UserConnectorService svc, FakeSecretStore secrets, Guid id)> ConnectedTo(TestDbContext db, string server)
+    {
+        db.ServiceDefinitions.Add(new ServiceDefinition { Id = "Mastodon", Name = "Mastodon", Platform = "Mastodon", Enabled = true });
+        var id = Guid.NewGuid();
+        db.UserConnectors.Add(new UserConnector
+        {
+            Id = id, UserId = "u1", ServiceDefinitionId = "Mastodon", DisplayName = "M", Enabled = true,
+            ConfigJson = $$"""{"InstanceUrl":"{{server}}"}""", CredentialSource = CredentialSource.OAuth
+        });
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var (svc, secrets) = New(db);
+        secrets.Store[UserConnectorService.SecretName(id, "u1")] = """{"AccessToken":"t"}""";
+        return (svc, secrets, id);
+    }
+
+    [Theory]
+    [InlineData("""{"InstanceUrl":"https://two.example"}""")]
+    [InlineData("""{"InstanceUrl":"https://one.example:8443"}""")]
+    [InlineData("""{"InstanceUrl":"two.example://one.example"}""")]
+    [InlineData("{}")]
+    public async Task Changing_the_server_signs_the_connector_out(string configJson)
+    {
+        using var db = TestDbContext.Create();
+        var (svc, secrets, id) = await ConnectedTo(db, "https://one.example");
+
+        var dto = await svc.UpsertAsync("u1", new UserConnectorUpsertRequest(id, "Mastodon", "M", configJson, null, true), TestContext.Current.CancellationToken);
+
+        Assert.Empty(secrets.Store);
+        Assert.Null(dto!.CredentialSource);
+    }
+
+    [Theory]
+    [InlineData("https://one.example/")]
+    [InlineData("One.example")]
+    [InlineData("http://one.example")]
+    public async Task Rewriting_the_same_server_keeps_the_sign_in(string server)
+    {
+        using var db = TestDbContext.Create();
+        var (svc, secrets, id) = await ConnectedTo(db, "https://one.example");
+
+        var dto = await svc.UpsertAsync("u1", new UserConnectorUpsertRequest(id, "Mastodon", "Renamed", $$"""{"InstanceUrl":"{{server}}"}""", null, true), TestContext.Current.CancellationToken);
+
+        Assert.Single(secrets.Store);
+        Assert.Equal(CredentialSource.OAuth, dto!.CredentialSource);
+    }
+
+    [Fact]
     public async Task Delete_removes_row_and_secret()
     {
         using var db = TestDbContext.Create();

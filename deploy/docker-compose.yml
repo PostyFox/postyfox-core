@@ -44,6 +44,8 @@ x-dotnet-env: &dotnet-env
   Auth__Oidc__Audience: "oauth2-proxy"
   NodeConnectors__BaseUrl: "http://connectors-node:8090"
   NodeConnectors__InternalToken: "postyfox-internal-dev-token"
+  # Where Discord webhooks are called; see testing-platforms/discord-webhook to use the mock.
+  Discord__BaseUrl: "${DISCORD_BASE_URL:-https://discord.com}"
   # Reported by GET /api/media/limits for client-side upload validation; must match the gateway's
   # client_max_body_size for /api/media (./gateway/conf.d/routes/10-apis.conf) — kept in sync by hand.
   Media__MaxUploadSizeBytes: "31457280"
@@ -171,6 +173,8 @@ services:
       # Cloudflare challenge solver, off by default in dev (it runs Chromium). Enable with:
       #   CF_SOLVER_URL=http://cf-solver:8191 docker compose --profile cf-solver up
       CF_SOLVER_URL: "${CF_SOLVER_URL:-}"
+      # Local test instances (testing-platforms/) sit on private addresses, over plain http.
+      ALLOW_PRIVATE_INSTANCES: "true"
     # Lets connectors-node reach services published on the docker host (e.g. a testing-platforms/
     # stack's instance URL) instead of resolving `localhost` to itself. Podman already provides
     # `host.containers.internal` for this without any config; this adds the Docker-Engine-on-Linux

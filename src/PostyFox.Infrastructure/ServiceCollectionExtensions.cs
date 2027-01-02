@@ -7,6 +7,7 @@ using Neillans.Adapters.Secrets.Core;
 using Neillans.Adapters.Secrets.HashiCorpVault;
 using Neillans.Adapters.Secrets.Infisical;
 using Neillans.Adapters.Secrets.InMemory;
+using OpenTelemetry.Trace;
 using PostyFox.Application.Abstractions;
 using PostyFox.Application.Connectors;
 using PostyFox.Application.Messaging;
@@ -20,6 +21,7 @@ using PostyFox.Infrastructure.Media;
 using PostyFox.Infrastructure.Messaging;
 using PostyFox.Infrastructure.Persistence;
 using PostyFox.Infrastructure.Storage;
+using PostyFox.Infrastructure.Telemetry;
 
 namespace PostyFox.Infrastructure;
 
@@ -116,7 +118,11 @@ public static class ServiceCollectionExtensions
 
         // --- Connectors ---
         // Discord webhook (in-process HTTP)
-        services.AddHttpClient(nameof(DiscordWebhookConnector), OutboundHttp.UseDefaultUserAgent);
+        services.Configure<DiscordOptions>(config.GetSection(DiscordOptions.SectionName));
+        services.AddHttpClient(nameof(DiscordWebhookConnector), OutboundHttp.UseDefaultUserAgent)
+            .RemoveAllLoggers(); // they log the full URL, and a webhook's URL holds its token
+        // Registered ahead of the hosts' exporters, so spans are trimmed before they are sent.
+        services.ConfigureOpenTelemetryTracerProvider(t => t.AddProcessor(new WebhookUrlTrimmer()));
         services.AddSingleton<IConnector, DiscordWebhookConnector>();
 
         // Telegram: MTProto user account via WTelegramClient (behind a gateway seam)

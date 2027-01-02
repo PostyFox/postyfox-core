@@ -83,6 +83,7 @@ spec:
             # Origin Instagram fetches staged media from (core-api's /api/media/staged route).
             - name: PUBLIC_BASE_URL
               valueFrom: { configMapKeyRef: { name: {{ include "postyfox.fullname" . }}-config, key: OAuth__CallbackBaseUrl } }
+            - { name: ALLOW_PRIVATE_INSTANCES, value: {{ .Values.services.connectorsNode.allowPrivateInstances | quote }} }
             {{- if .Values.services.connectorsNode.cfSolver.enabled }}
             - { name: CF_SOLVER_URL, value: "http://127.0.0.1:8191" }
             - { name: CF_SOLVER_TIMEOUT_MS, value: {{ .Values.services.connectorsNode.cfSolver.timeoutMs | quote }} }

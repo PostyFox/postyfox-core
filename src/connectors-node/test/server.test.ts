@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { Writable } from "node:stream";
 import { buildServer } from "../src/server.js";
 import type { ConnectorRegistry } from "../src/connectors/index.js";
 import type { Connector } from "../src/types.js";
@@ -328,4 +329,63 @@ test("POST /comments returns 400 when the connector can't read comments", async 
   assert.equal(res.statusCode, 400);
   assert.deepEqual(res.json(), { error: "comments not supported" });
   await app.close();
+});
+
+/** A stream that keeps what the server logs. */
+function captureLog(): { stream: Writable; text: () => string } {
+  let logged = "";
+  const stream = new Writable({
+    write(chunk, _encoding, done) {
+      logged += String(chunk);
+      done();
+    },
+  });
+  return { stream, text: () => logged };
+}
+
+test("the auth check logs its outcome without the updated secret, which the caller still gets", async () => {
+  const secretJson = '{"Sid":"session-value"}';
+  const rotating: Connector = {
+    ...stubConnector,
+    async isAuthenticated() {
+      return { isAuthenticated: true, detail: "alice", secretJson };
+    },
+  };
+  const log = captureLog();
+  const app = buildServer({ registry: new Map([["inkbunny", rotating]]), logger: { stream: log.stream } });
+  const res = await app.inject({
+    method: "POST",
+    url: "/connectors/inkbunny/is-authenticated",
+    payload: { connectorId: "c", userId: "u", configJson: "{}", secretJson: null, targetId: null },
+  });
+  await app.close();
+
+  assert.equal(res.json().secretJson, secretJson);
+  assert.match(log.text(), /"detail":"alice".*is-authenticated: result/);
+  assert.doesNotMatch(log.text(), /session-value/);
+});
+
+test("a thrown client error is logged without the request it carries", async () => {
+  const failing: Connector = {
+    ...stubConnector,
+    async deliver() {
+      throw Object.assign(new Error("connect ECONNREFUSED"), {
+        code: "ECONNREFUSED",
+        status: 503,
+        config: { headers: { Authorization: "Bearer token-value" }, data: '{"client_secret":"secret-value"}' },
+      });
+    },
+  };
+  const log = captureLog();
+  const app = buildServer({ registry: new Map([["mastodon", failing]]), logger: { stream: log.stream } });
+  const res = await app.inject({
+    method: "POST",
+    url: "/connectors/mastodon/deliver",
+    payload: { context: { configJson: "{}", secretJson: null }, post: { body: "hi", media: [] } },
+  });
+  await app.close();
+
+  assert.equal(res.statusCode, 502);
+  assert.match(log.text(), /"message":"connect ECONNREFUSED".*"code":"ECONNREFUSED","status":503/);
+  assert.doesNotMatch(log.text(), /token-value|secret-value/);
 });

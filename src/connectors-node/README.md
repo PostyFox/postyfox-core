@@ -45,6 +45,7 @@ the credentials/config it needs.
 | `OBJECT_STORE_REGION`      | `us-east-1` | S3 region. |
 | `RATE_LIMIT_MAX` | `600` | Requests per client IP per minute; `/health` is exempt. Over the limit returns `429`. |
 | `PUBLIC_BASE_URL` | _unset_ | Public edge URL. Instagram fetches staged media from `${PUBLIC_BASE_URL}/api/media/staged/{key}`; Instagram delivery fails without it. |
+| `ALLOW_PRIVATE_INSTANCES` | `false` | Fediverse and Studiofed instances, and Bluesky PDSs, must be on a public address and use https. Set `true` to allow private addresses and plain http. |
 
 ### Media object store
 

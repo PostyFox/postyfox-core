@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import type { Writable } from "node:stream";
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyInstance } from "fastify";
 import {
@@ -25,8 +26,8 @@ export interface BuildServerOptions {
    * running process.
    */
   internalToken?: string;
-  /** Fastify logger toggle. */
-  logger?: boolean;
+  /** Fastify logger toggle, or where to write the log (stdout by default). */
+  logger?: boolean | { stream: Writable };
   /** Max requests per client IP per minute. Callers are internal services, so this is a generous ceiling. */
   rateLimitMax?: number;
 }
@@ -36,11 +37,26 @@ interface DeliverBody {
   post: Post;
 }
 
+/** HTTP clients hang the whole request off their errors, so log only what describes the failure. */
+function serializeError(err: Error & { code?: unknown; status?: unknown; statusCode?: unknown }) {
+  return {
+    type: err.name,
+    message: err.message,
+    stack: err.stack ?? "",
+    code: err.code,
+    status: err.status ?? err.statusCode,
+  };
+}
+
 export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   const registry = options.registry ?? createDefaultRegistry();
   const internalToken = options.internalToken;
 
-  const app = Fastify({ logger: options.logger ?? false });
+  const app = Fastify({
+    logger: options.logger
+      ? { ...(options.logger === true ? {} : options.logger), serializers: { err: serializeError } }
+      : false,
+  });
 
   app.register(rateLimit, {
     max: options.rateLimitMax ?? 600,
@@ -77,7 +93,8 @@ function registerRoutes(app: FastifyInstance, registry: ConnectorRegistry): void
       const diagnostics = cookiePairingDiagnostics(request.body.secretJson);
       if (diagnostics) request.log.info({ platform, ...diagnostics }, "is-authenticated: cookie session");
       const result = await connector.isAuthenticated(request.body);
-      request.log.info({ platform, ...result }, "is-authenticated: result");
+      const { isAuthenticated, detail } = result;
+      request.log.info({ platform, isAuthenticated, detail }, "is-authenticated: result");
       return result;
     },
   );

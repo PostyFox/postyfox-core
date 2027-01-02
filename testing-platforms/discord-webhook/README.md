@@ -23,19 +23,22 @@ Nothing to provision: it's ready as soon as the container is healthy.
 
 ## Test URL
 
-Point PostyFox's Discord connector at any path under **http://localhost:8090**, e.g.
-`http://localhost:8090/api/webhooks/1/postyfox-test`. Pick your own path if you're running more
-than one test session and want to keep them visually separate on the viewer page below.
+The connector only takes real Discord webhook URLs, and sends to the host in its `Discord__BaseUrl`
+setting. Set that to the mock before starting PostyFox:
+
+- dockerised dev stack: `DISCORD_BASE_URL=http://host.containers.internal:8090` (Podman) or
+  `http://host.docker.internal:8090` (Docker), read by `deploy/docker-compose.yml`. See
+  [../README.md](../README.md#connecting-from-a-dockerised-postyfox-dev-stack).
+- running the services directly: `Discord__BaseUrl=http://localhost:8090`.
+
+Any numeric id and any token work, e.g. `https://discord.com/api/webhooks/1/postyfox-test`. Use a
+different one per test session to keep them separate on the viewer page below. With the setting in
+place nothing reaches Discord.
 
 ## Manual test checklist
 
 1. In PostyFox, add a new **Discord Web Hook** connector with Webhook URL
-   `http://localhost:8090/api/webhooks/1/postyfox-test`, or, if PostyFox itself is running in the
-   dockerised dev stack, `http://host.containers.internal:8090/api/webhooks/1/postyfox-test`
-   (Podman) / `http://host.docker.internal:8090/api/webhooks/1/postyfox-test` (Docker), see
-   [../README.md](../README.md#connecting-from-a-dockerized-postyfox-dev-stack). (This connector
-   has no browser-side OAuth redirect, so the `/etc/hosts` entry that section mentions isn't
-   strictly required for this one stack, but it's harmless to have and keeps things consistent.)
+   `https://discord.com/api/webhooks/1/postyfox-test`.
 2. Compose a short test post in PostyFox (try one with an image attached too, to exercise the
    multipart path) and send it to the Discord target.
 3. Open http://localhost:8090/ in a browser: it lists every message received, grouped by path,

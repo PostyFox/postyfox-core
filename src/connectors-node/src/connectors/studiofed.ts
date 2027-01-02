@@ -16,7 +16,7 @@ import {
 import { collectComments, htmlToText } from "./comments.js";
 import { describeError } from "./errors.js";
 import { mediaStoreFromEnv, type MediaStore } from "../media-store.js";
-import { fetchWithUserAgent } from "../user-agent.js";
+import { instanceFetch, withHttps } from "../outbound.js";
 import { normalizeMedia } from "../media/normalize.js";
 import { STUDIOFED_SPEC, limitsFromSpec, mergeLiveLimits } from "../media/specs.js";
 import type {
@@ -105,7 +105,7 @@ export class StudiofedConnector implements Connector {
 
   constructor(options: StudiofedConnectorOptions = {}) {
     this.mediaStore = options.mediaStore ?? mediaStoreFromEnv();
-    this.fetchImpl = options.fetch ?? fetchWithUserAgent;
+    this.fetchImpl = options.fetch ?? instanceFetch;
     this.oauth = {
       startAuthorization: (input) => this.startAuthorization(input),
       completeAuthorization: (input) => this.completeAuthorization(input),
@@ -378,8 +378,7 @@ function serverFrom(configJson: string | undefined): string {
   if (!configJson) throw new Error("missing connector config (InstanceUrl)");
   const raw = (JSON.parse(configJson) as StudiofedConfig | null)?.InstanceUrl?.trim();
   if (!raw) throw new Error("missing InstanceUrl in config");
-  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`;
-  return new URL(withScheme).origin;
+  return new URL(withHttps(raw)).origin;
 }
 
 function choice<T extends string>(value: string | undefined, allowed: readonly T[], name: string): T | undefined {

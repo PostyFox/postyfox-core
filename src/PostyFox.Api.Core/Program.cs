@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Neillans.Adapters.Secrets.Core;
 using OpenTelemetry;
 using OpenTelemetry.Logs;
 using PostyFox.Api.Core.Endpoints;
@@ -33,7 +34,9 @@ if (builder.Configuration.GetValue<bool>("ApplyMigrations"))
 if (builder.Configuration.GetValue<bool>("SeedServiceDefinitions"))
 {
     using var scope = app.Services.CreateScope();
-    await ServiceDefinitionSeeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await ServiceDefinitionSeeder.SeedAsync(db);
+    await DiscordWebhookMover.MoveAsync(db, scope.ServiceProvider.GetRequiredService<ISecretsProvider>(), app.Logger);
 }
 
 app.UsePostyFoxForwardedHeaders();
