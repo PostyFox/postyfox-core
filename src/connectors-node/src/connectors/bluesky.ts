@@ -10,6 +10,7 @@ import {
 import { buildRichText } from "./bluesky-richtext.js";
 import { describeError } from "./errors.js";
 import { mediaStoreFromEnv, type MediaStore } from "../media-store.js";
+import { instanceFetch } from "../outbound.js";
 import { fetchWithUserAgent } from "../user-agent.js";
 import { normalizeMedia } from "../media/normalize.js";
 import { BLUESKY_SPEC, limitsFromSpec } from "../media/specs.js";
@@ -145,8 +146,9 @@ const VIDEO_SERVICE = "https://video.bsky.app";
 const VIDEO_POLL_INTERVAL_MS = 1000;
 const VIDEO_POLL_TIMEOUT_MS = 5 * 60 * 1000;
 
+// Once logged in, the agent talks to the account's own PDS.
 const defaultAgentFactory: BlueskyAgentFactory = () =>
-  new AtpAgent({ service: DEFAULT_SERVICE, fetch: fetchWithUserAgent }) as unknown as BlueskyAgentLike;
+  new AtpAgent({ service: DEFAULT_SERVICE, fetch: instanceFetch }) as unknown as BlueskyAgentLike;
 
 /** The PDS rejected the record itself (over-long text, say): the same record will always be rejected. */
 function isInvalidRequest(err: unknown): boolean {
