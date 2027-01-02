@@ -171,6 +171,8 @@ services:
       # Cloudflare challenge solver, off by default in dev (it runs Chromium). Enable with:
       #   CF_SOLVER_URL=http://cf-solver:8191 docker compose --profile cf-solver up
       CF_SOLVER_URL: "${CF_SOLVER_URL:-}"
+      # Local test instances (testing-platforms/) sit on private addresses, over plain http.
+      ALLOW_PRIVATE_INSTANCES: "true"
     # Lets connectors-node reach services published on the docker host (e.g. a testing-platforms/
     # stack's instance URL) instead of resolving `localhost` to itself. Podman already provides
     # `host.containers.internal` for this without any config; this adds the Docker-Engine-on-Linux

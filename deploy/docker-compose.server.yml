@@ -222,6 +222,8 @@ services:
       OTEL_NODE_RESOURCE_DETECTORS: "env,host,os,serviceinstance,process"
       # Cloudflare challenge solver (FurAffinity, Toyhouse, Artconomy, X). Set empty to disable.
       CF_SOLVER_URL: "${CF_SOLVER_URL-http://cf-solver:8191}"
+      # Set true to connect to Fediverse/Studiofed instances on a private network, or over plain http.
+      ALLOW_PRIVATE_INSTANCES: "${ALLOW_PRIVATE_INSTANCES:-false}"
     depends_on:
       cf-solver: { condition: service_healthy }
     healthcheck:
