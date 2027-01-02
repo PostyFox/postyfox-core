@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Neillans.Adapters.Secrets.Core;
 using PostyFox.Application.Abstractions;
@@ -65,6 +66,15 @@ public sealed class UserConnectorService(IAppDbContext db, ISecretsProvider secr
             throw new ConnectorValidationException(Messages.ConnectorPlatformFixed);
         }
 
+        // The stored sign-in belongs to the server it was made on, so a new server needs a new one. Blanked
+        // before the new address is saved, and not just deleted: some secret stores can't delete.
+        if (request.Id is not null && Server(entity.ConfigJson) is { } server && server != Server(request.ConfigJson))
+        {
+            await secrets.SetSecretAsync(SecretName(entity.Id, userId), "{}", ct);
+            await secrets.TryDeleteSecretAsync(SecretName(entity.Id, userId), ct);
+            entity.CredentialSource = null;
+        }
+
         entity.ServiceDefinitionId = request.ServiceDefinitionId;
         entity.DisplayName = request.DisplayName;
         entity.ConfigJson = request.ConfigJson;
@@ -80,6 +90,26 @@ public sealed class UserConnectorService(IAppDbContext db, ISecretsProvider secr
 
         return new UserConnectorDto(entity.Id, entity.ServiceDefinitionId, def.Platform, entity.DisplayName,
             entity.ConfigJson, entity.Enabled, entity.DefaultIncludeTags, entity.DefaultRating, entity.CredentialSource);
+    }
+
+    /// <summary>The server a self-hosted platform's connector points at, in a comparable form. Null without one.</summary>
+    private static string? Server(string configJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(configJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("InstanceUrl", out var v) || v.ValueKind != JsonValueKind.String)
+                return null;
+            var url = v.GetString()!.Trim().TrimEnd('/').ToLowerInvariant();
+            return url.StartsWith("https://", StringComparison.Ordinal) ? url[8..]
+                : url.StartsWith("http://", StringComparison.Ordinal) ? url[7..]
+                : url;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     public async Task<bool> DeleteAsync(string userId, Guid id, CancellationToken ct = default)
