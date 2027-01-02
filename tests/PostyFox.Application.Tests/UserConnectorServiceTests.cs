@@ -142,6 +142,22 @@ public class UserConnectorServiceTests
     }
 
     [Fact]
+    public async Task Upsert_refuses_to_move_a_connector_to_another_platform()
+    {
+        using var db = TestDbContext.Create();
+        SeedDefinition(db);
+        db.ServiceDefinitions.Add(new ServiceDefinition { Id = "Mastodon", Name = "Mastodon", Platform = "Mastodon", Enabled = true });
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var (svc, _) = New(db);
+        var created = await svc.UpsertAsync("u1", new UserConnectorUpsertRequest(null, "DiscordWH", "D", "{}", "{\"token\":\"abc\"}", true), TestContext.Current.CancellationToken);
+
+        await Assert.ThrowsAsync<ConnectorValidationException>(() =>
+            svc.UpsertAsync("u1", new UserConnectorUpsertRequest(created!.Id, "Mastodon", "D", "{}", null, true), TestContext.Current.CancellationToken));
+
+        Assert.Equal("DiscordWH", (await svc.GetAsync("u1", created!.Id, TestContext.Current.CancellationToken))!.ServiceDefinitionId);
+    }
+
+    [Fact]
     public async Task Delete_removes_row_and_secret()
     {
         using var db = TestDbContext.Create();

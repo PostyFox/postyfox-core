@@ -3,6 +3,7 @@ using Neillans.Adapters.Secrets.Core;
 using PostyFox.Application.Abstractions;
 using PostyFox.Application.Connectors;
 using PostyFox.Application.Dtos;
+using PostyFox.Application.Resources;
 using PostyFox.Domain.Enums;
 using PostyFox.Domain.Entities;
 
@@ -58,6 +59,10 @@ public sealed class UserConnectorService(IAppDbContext db, ISecretsProvider secr
                 CreatedAt = clock.UtcNow
             };
             db.UserConnectors.Add(entity);
+        }
+        else if (entity.ServiceDefinitionId != request.ServiceDefinitionId)
+        {
+            throw new ConnectorValidationException(Messages.ConnectorPlatformFixed);
         }
 
         entity.ServiceDefinitionId = request.ServiceDefinitionId;
