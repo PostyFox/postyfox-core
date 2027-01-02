@@ -7,7 +7,7 @@ import generator, { detector } from "megalodon";
 import { collectComments, htmlToText } from "./comments.js";
 import { describeError } from "./errors.js";
 import { mediaStoreFromEnv, type MediaStore } from "../media-store.js";
-import { fetchWithUserAgent } from "../user-agent.js";
+import { instanceAxios, instanceFetch, withHttps } from "../outbound.js";
 import { normalizeMedia } from "../media/normalize.js";
 import { FEDIVERSE_SPEC, mergeLiveLimits } from "../media/specs.js";
 import type {
@@ -122,6 +122,8 @@ export type MegalodonClientFactory = (
 export type SnsDetector = (url: string) => Promise<MegalodonSns>;
 
 const APP_NAME = "PostyFox";
+/** megalodon's own default for the nodeinfo probe. */
+const DETECT_TIMEOUT_MS = 20_000;
 const APP_WEBSITE = "https://postyfox.com";
 /** Coarse Mastodon-style OAuth2 scopes (Mastodon, Pleroma, Friendica, GoToSocial, Pixelfed). */
 const MASTODON_SCOPES = ["read", "write"];
@@ -187,7 +189,7 @@ interface PendingConnect {
 }
 
 const defaultClientFactory: MegalodonClientFactory = (sns, baseUrl, accessToken) => {
-  const generated = generator(sns, baseUrl, accessToken ?? null);
+  const generated = generator(sns, baseUrl, accessToken ?? null, null, instanceAxios());
   const client = generated as unknown as MegalodonClientLike;
   client.resolveStatus = async (url) => {
     const res = await generated.search(url, { type: "statuses", resolve: true, limit: 1 });
@@ -200,7 +202,7 @@ const defaultClientFactory: MegalodonClientFactory = (sns, baseUrl, accessToken)
     // description and leave setMediaComment undefined.
     const apiBase = baseUrl.replace(/\/+$/, "");
     client.setMediaComment = async (fileId, comment) => {
-      const resp = await fetchWithUserAgent(`${apiBase}/api/drive/files/update`, {
+      const resp = await instanceFetch(`${apiBase}/api/drive/files/update`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ i: accessToken, fileId, comment }),
@@ -213,7 +215,7 @@ const defaultClientFactory: MegalodonClientFactory = (sns, baseUrl, accessToken)
     // The firefish driver's search is a text search that never fetches a remote note, so ask the
     // Misskey-native endpoint to resolve the URL instead.
     client.resolveStatus = async (url) => {
-      const resp = await fetchWithUserAgent(`${apiBase}/api/ap/show`, {
+      const resp = await instanceFetch(`${apiBase}/api/ap/show`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ i: accessToken, uri: url }),
@@ -226,12 +228,12 @@ const defaultClientFactory: MegalodonClientFactory = (sns, baseUrl, accessToken)
   return client;
 };
 
-const defaultDetector: SnsDetector = (url) => detector(url) as Promise<MegalodonSns>;
+const defaultDetector: SnsDetector = (url) => detector(url, instanceAxios(DETECT_TIMEOUT_MS)) as Promise<MegalodonSns>;
 
 type PixelfedInstanceFetcher = (instanceUrl: string) => Promise<MegalodonInstance>;
 
 const defaultPixelfedInstanceFetcher: PixelfedInstanceFetcher = async (instanceUrl) => {
-  const response = await fetchWithUserAgent(`${instanceUrl}/api/v1/instance`);
+  const response = await instanceFetch(`${instanceUrl}/api/v1/instance`);
   if (!response.ok) {
     const body = await response.text();
     throw new Error(
@@ -660,7 +662,7 @@ function normalizeInstanceUrl(raw: string | undefined): string | undefined {
   if (!raw) return undefined;
   const trimmed = raw.trim().replace(/\/+$/, "");
   if (!trimmed) return undefined;
-  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  return withHttps(trimmed);
 }
 
 function hostOf(instanceUrl: string): string {
