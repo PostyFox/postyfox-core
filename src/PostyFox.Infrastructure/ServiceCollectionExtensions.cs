@@ -116,6 +116,7 @@ public static class ServiceCollectionExtensions
 
         // --- Connectors ---
         // Discord webhook (in-process HTTP)
+        services.Configure<DiscordOptions>(config.GetSection(DiscordOptions.SectionName));
         services.AddHttpClient(nameof(DiscordWebhookConnector), OutboundHttp.UseDefaultUserAgent);
         services.AddSingleton<IConnector, DiscordWebhookConnector>();
 

@@ -19,7 +19,7 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
     public async Task Authenticated_and_targets_dispatch_to_the_real_connector()
     {
         var dto = await (await _client.PutAsJsonAsync("/api/connectors", new UserConnectorUpsertRequest(
-            null, "DiscordWH", "Disc", "{\"Webhook\":\"http://x/wh\"}", null, true), cancellationToken: TestContext.Current.CancellationToken))
+            null, "DiscordWH", "Disc", "{\"Webhook\":\"https://discord.com/api/webhooks/1/tok\"}", null, true), cancellationToken: TestContext.Current.CancellationToken))
             .Content.ReadFromJsonAsync<UserConnectorDto>(cancellationToken: TestContext.Current.CancellationToken);
 
         var auth = await _client.GetFromJsonAsync<AuthState>($"/api/connectors/{dto!.Id}/authenticated", cancellationToken: TestContext.Current.CancellationToken);
@@ -33,7 +33,7 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
     public async Task Limits_exposes_image_size_cap_from_discord_media_spec()
     {
         var dto = await (await _client.PutAsJsonAsync("/api/connectors", new UserConnectorUpsertRequest(
-            null, "DiscordWH", "Disc", "{\"Webhook\":\"http://x/wh\"}", null, true), cancellationToken: TestContext.Current.CancellationToken))
+            null, "DiscordWH", "Disc", "{\"Webhook\":\"https://discord.com/api/webhooks/1/tok\"}", null, true), cancellationToken: TestContext.Current.CancellationToken))
             .Content.ReadFromJsonAsync<UserConnectorDto>(cancellationToken: TestContext.Current.CancellationToken);
 
         var limits = await _client.GetFromJsonAsync<ConnectorLimits>($"/api/connectors/{dto!.Id}/limits", cancellationToken: TestContext.Current.CancellationToken);
@@ -49,7 +49,7 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
     public async Task MediaCheck_returns_will_resize_true_when_image_exceeds_discord_cap()
     {
         var dto = await (await _client.PutAsJsonAsync("/api/connectors", new UserConnectorUpsertRequest(
-            null, "DiscordWH", "My Discord", "{\"Webhook\":\"http://x/wh\"}", null, true), cancellationToken: TestContext.Current.CancellationToken))
+            null, "DiscordWH", "My Discord", "{\"Webhook\":\"https://discord.com/api/webhooks/1/tok\"}", null, true), cancellationToken: TestContext.Current.CancellationToken))
             .Content.ReadFromJsonAsync<UserConnectorDto>(cancellationToken: TestContext.Current.CancellationToken);
 
         // Discord image cap is 10 MB; send 15 MB.
@@ -68,7 +68,7 @@ public class ConnectorOpsEndpointsTests(CustomWebApplicationFactory factory) : I
     public async Task MediaCheck_returns_will_resize_false_when_image_within_discord_cap()
     {
         var dto = await (await _client.PutAsJsonAsync("/api/connectors", new UserConnectorUpsertRequest(
-            null, "DiscordWH", "Disc", "{\"Webhook\":\"http://x/wh\"}", null, true), cancellationToken: TestContext.Current.CancellationToken))
+            null, "DiscordWH", "Disc", "{\"Webhook\":\"https://discord.com/api/webhooks/1/tok\"}", null, true), cancellationToken: TestContext.Current.CancellationToken))
             .Content.ReadFromJsonAsync<UserConnectorDto>(cancellationToken: TestContext.Current.CancellationToken);
 
         // Discord image cap is 10 MB; send 1 MB.
