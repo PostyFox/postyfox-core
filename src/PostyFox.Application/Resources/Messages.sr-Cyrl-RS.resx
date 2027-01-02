@@ -89,6 +89,9 @@
   <data name="InvalidMediaFraming" xml:space="preserve">
     <value>Invalid image framing: padding needs a #rrggbb colour or none for transparent, and a crop needs a region inside the image.</value>
   </data>
+  <data name="InvalidMediaFocalPoint" xml:space="preserve">
+    <value>Invalid focal point: it needs to be inside the image.</value>
+  </data>
   <data name="TagRequired" xml:space="preserve">
     <value>{0}: at least one tag is required for this platform.</value>
     <comment>{0} = connector display name</comment>
@@ -183,5 +186,8 @@
   </data>
   <data name="PostTitleNotFinished" xml:space="preserve">
     <value>Only a finished post's title can be changed here. Edit a draft instead.</value>
+  </data>
+  <data name="ConnectorPlatformFixed" xml:space="preserve">
+    <value>A connector's platform can't be changed. Add a new connector instead.</value>
   </data>
 </root>
