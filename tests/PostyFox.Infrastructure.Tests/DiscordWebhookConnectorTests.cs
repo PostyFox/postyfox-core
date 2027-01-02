@@ -123,6 +123,19 @@ public class DiscordWebhookConnectorTests
     }
 
     [Fact]
+    public async Task The_stored_secret_wins_over_the_config()
+    {
+        var handler = new StubHttpHandler(HttpStatusCode.OK, "{}");
+        var context = Context("""{"Webhook":"https://discord.com/api/webhooks/1/old"}""") with
+        {
+            SecretJson = """{"Webhook":"https://discord.com/api/webhooks/2/new"}"""
+        };
+        await New(handler).DeliverAsync(context, Post(), TestContext.Current.CancellationToken);
+
+        Assert.StartsWith("https://discord.com/api/webhooks/2/new", handler.LastRequest!.RequestUri!.ToString());
+    }
+
+    [Fact]
     public async Task ListTargets_identifies_the_webhook_by_its_id()
     {
         var targets = await New(new StubHttpHandler(HttpStatusCode.OK, "{}")).ListTargetsAsync(Context("{\"Webhook\":\"https://discord.com/api/webhooks/1/tok\"}"), TestContext.Current.CancellationToken);

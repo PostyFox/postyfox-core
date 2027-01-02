@@ -128,5 +128,6 @@ public sealed class DiscordWebhookConnector(IHttpClientFactory httpFactory, IMed
     }
 
     private static DiscordWebhook? GetWebhook(ConnectorContext context) =>
-        DiscordWebhook.Parse(ConnectorJson.Field(context.ConfigJson, "Webhook"));
+        // Connectors not moved yet still hold it in their config (see DiscordWebhookMover).
+        DiscordWebhook.Parse(ConnectorJson.Field(context.SecretJson, "Webhook") ?? ConnectorJson.Field(context.ConfigJson, "Webhook"));
 }
